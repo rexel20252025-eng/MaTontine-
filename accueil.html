@@ -1159,8 +1159,9 @@ function echapper(v) {
     })[c]);
 }
 
+/* MODIFIÉ : lit aussi dureeJours, écrit par contributions.html */
 function dureeCycle(req) {
-    const valeur = req.cycle || req.duree || 0;
+    const valeur = req.cycle || req.dureeJours || req.duree || 0;
     const resultat = String(valeur).match(/\d+/);
     return Number(resultat ? resultat[0] : 0);
 }
@@ -1306,8 +1307,6 @@ function surveillerMessages(uid) {
 
 }
 
-
-/* ALLER AUX NOTIFICATIONS */
 
 /* DÉCONNEXION */
 
@@ -1629,7 +1628,7 @@ function cheminBeneficiaire(benef) {
 function calculerGain(req) {
 
     const montant = nombre(req.montant);
-    const taux = nombre(req.taux);
+    const taux = nombre(req.taux || req.tauxAnnonce);
 
     if (req.gainPrevu !== undefined && req.gainPrevu !== null) {
         return nombre(req.gainPrevu);
@@ -2177,53 +2176,8 @@ async function verifierEtDeclencherJumelagesGlobal() {
         }
 
 
-        /* AMORÇAGE : tant qu'aucun bénéficiaire n'existe, le plus ancien contributeur
-           en attente (avec numéro de réception et sans paiement affecté) devient bénéficiaire.
-           Sans cela, personne ne peut jamais recevoir et aucun jumelage ne se crée. */
-        const statutsReceveurs = [
-            "en_attente_reception",
-            "attente_beneficiaire",
-            "paiement_partiel",
-            "en_cours_paiement",
-            "en_attente_reception_benefices"
-        ];
-
-        const existeDejaBeneficiaire = Object.values(toutesDemandes).some(liste =>
-            Object.values(liste || {}).some(r => r && statutsReceveurs.includes(r.statut))
-        );
-
-        const retraitEnAttente = Object.values(retraitsParrainage).some(liste =>
-            Object.values(liste || {}).some(r => r && ["en_attente_jumelage", "jumelage_partiel", "en_attente_reception"].includes(r.statut))
-        );
-
-        if (Object.keys(updates).length === 0 && !existeDejaBeneficiaire && !retraitEnAttente) {
-
-            const premier = payeurs.find(p =>
-                users[p.uid]?.numeroReception &&
-                nombre(p.montantAffecte) === 0
-            );
-
-            if (premier) {
-
-                const gainAmorcage = calculerGain(premier);
-
-                if (gainAmorcage > 0) {
-
-                    const chemin = `contributionRequests/${premier.uid}/${premier.demandeId}`;
-
-                    updates[`${chemin}/statut`] = "en_attente_reception";
-                    updates[`${chemin}/gainPrevu`] = gainAmorcage;
-                    updates[`${chemin}/montantRecu`] = nombre(premier.montantRecu);
-                    updates[`${chemin}/montantReserve`] = 0;
-                    updates[`${chemin}/montantRestantBeneficiaire`] = gainAmorcage;
-
-                    console.log("Amorçage : bénéficiaire initial", premier.uid);
-
-                }
-
-            }
-
-        }
+        /* MODIFIÉ : bloc d'amorçage supprimé. Le moteur ne désigne plus de bénéficiaire
+           automatiquement : c'est l'administration qui passe une demande en réception. */
 
 
         if (Object.keys(updates).length > 0) {
@@ -3386,8 +3340,11 @@ function afficherHistorique(demandes) {
     }
 
 
+    /* MODIFIÉ : libellés ajoutés pour en_attente_verification et en_attente_reception */
     const statuts = {
 
+        "en_attente_verification":"En cours de validation",
+        "en_attente_validation":"En cours de validation",
         "en_attente_jumelage":"En attente de jumelage",
         "jumelage_partiel":"Jumelage partiel",
         "en_attente_confirmation":"En attente de confirmation",
@@ -3426,8 +3383,8 @@ function afficherHistorique(demandes) {
             <div class="history-top">
 
                 <strong>
-                    Cycle ${echapper(d.cycle || d.duree || "?")} jours
-                    (${echapper(d.taux || "?")}%)
+                    Cycle ${echapper(dureeCycle(d) || "?")} jours
+                    (${echapper(d.taux || d.tauxAnnonce || "?")}%)
                 </strong>
 
                 <span class="status">
@@ -3647,8 +3604,9 @@ function actualiserAvisPaiement() {
     const zone = $("avisPaiement");
     if (!zone) return;
 
+    /* MODIFIÉ : teste le vrai statut écrit par contributions.html */
     const contributionLancee = Object.values(demandesUtilisateur || {}).some(d =>
-        d && ["en_attente_validation", "en_attente_jumelage", "jumelage_partiel"].includes(d.statut)
+        d && ["en_attente_verification", "en_attente_validation", "en_attente_jumelage", "jumelage_partiel"].includes(d.statut)
     );
 
     const paiementAFaire = Object.values(matchesUtilisateur || {}).some(m =>
