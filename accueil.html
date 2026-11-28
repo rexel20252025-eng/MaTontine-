@@ -3933,4 +3933,118 @@ onAuthStateChanged(auth, user => {
 
             actualiserStatistiques(
                 demandesUtilisateur,
-                matchesUti
+                matchesUtilisateur
+            );
+
+            afficherHistorique(demandesUtilisateur);
+
+            verifierCyclesTermines(demandesUtilisateur);
+
+            programmerMoteur();
+
+        },
+
+        error => {
+            console.error("Erreur contributions personnelles :", error);
+        }
+
+    );
+
+
+    /* JUMELAGES PERSONNELS */
+
+    onValue(
+        ref(db, `jumelages/${user.uid}`),
+
+        snapshot => {
+
+            matchesUtilisateur = snapshot.val() || {};
+
+            actualiserAvisPaiement();
+
+            actualiserStatistiques(
+                demandesUtilisateur,
+                matchesUtilisateur
+            );
+
+            afficherJumelages(
+                Object.values(matchesUtilisateur)
+            );
+
+            programmerMoteur();
+
+        },
+
+        error => {
+            console.error("Erreur jumelages personnels :", error);
+        }
+
+    );
+
+
+    /* RETRAITS DE PARRAINAGE */
+
+    onValue(
+        ref(db, `demandesRetraitParrainage/${user.uid}`),
+
+        snapshot => {
+            afficherRetraitsParrainage(snapshot.val());
+        },
+
+        error => {
+            console.error("Erreur retraits parrainage :", error);
+        }
+
+    );
+
+
+    /* ÉCOUTE GLOBALE DES CONTRIBUTIONS */
+
+    onValue(
+        ref(db, "contributionRequests"),
+
+        () => {
+            programmerMoteur();
+        },
+
+        error => {
+            console.error("Erreur écoute globale des contributions :", error);
+        }
+
+    );
+
+
+    /* ÉCOUTE GLOBALE DES JUMELAGES */
+
+    onValue(
+        ref(db, "jumelages"),
+
+        () => {
+            programmerMoteur();
+        },
+
+        error => {
+            console.error("Erreur écoute globale des jumelages :", error);
+        }
+
+    );
+
+
+    programmerMoteur();
+
+
+    if (moteurTimer) clearInterval(moteurTimer);
+
+    moteurTimer = setInterval(() => {
+        programmerMoteur();
+    }, 30000);
+
+
+    demarrerCompteCycles();
+
+});
+
+</script>
+
+</body>
+</html>
