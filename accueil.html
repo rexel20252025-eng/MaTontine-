@@ -814,6 +814,86 @@ nav a span {
     .balance-item h1 {font-size:17px;}
     nav a {font-size:9px;}
 }
+
+/* Carte jumelage plus compacte */
+.jumelage-card {
+    padding:14px;
+    margin-bottom:12px;
+    border-radius:16px;
+}
+
+.jumelage-badge {
+    font-size:10px;
+    padding:4px 10px;
+    margin-bottom:8px;
+}
+
+.jumelage-amount {
+    font-size:20px;
+    margin-bottom:10px;
+}
+
+.jumelage-info {
+    line-height:1.5;
+    padding:6px 10px;
+    margin-bottom:10px;
+}
+
+.info-row {
+    padding:6px 0;
+}
+
+.payment-declared {
+    padding:9px;
+    margin-bottom:10px;
+    font-size:11px;
+}
+
+.btn-confirm {
+    padding:11px;
+}
+
+.btn-chat {
+    padding:10px;
+    margin-top:8px;
+}
+
+/* Barre de progression colorée */
+.progress-box {
+    margin:2px 0 10px;
+}
+
+.progress-head {
+    margin-bottom:6px;
+    align-items:center;
+}
+
+.progress-label {
+    font-size:11px;
+    font-weight:600;
+    color:#66e4b4;
+}
+
+.progress-box .progress-value {
+    font-size:13px;
+    font-weight:800;
+    background:linear-gradient(90deg,#e4b95d,#66e4b4);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+}
+
+.progress-track {
+    height:10px;
+    border:none;
+    background:#1a1f1c;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.5);
+}
+
+.progress-fill {
+    background:linear-gradient(90deg,#e4b95d,#66e4b4,#4fd1c5);
+    box-shadow:0 0 10px rgba(102,228,180,.45);
+}
 </style>
 </head>
 
@@ -2961,7 +3041,7 @@ function calculerPourcentageCycle(debut, fin) {
 function libelleCycle(pct) {
     if (pct >= 100) return "Cycle terminé";
     if (pct > 0) return "Cycle en cours";
-    return "Cycle pas encore démarré";
+    return "En cours de progression";
 }
 
 function barreProgression(match, role) {
