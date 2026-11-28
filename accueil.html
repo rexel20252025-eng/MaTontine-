@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -3805,3 +3804,133 @@ function actualiserStatistiques(demandes, matches) {
         if (!estAnnule(d)) {
             total += nombre(d.montant);
             gains += calculerGain(d);
+        }
+
+        if (d.statut === "en_cours") {
+            actives++;
+        }
+
+        if ([
+            "en_attente_reception",
+            "attente_beneficiaire",
+            "paiement_partiel",
+            "en_cours_paiement",
+            "en_attente_reception_benefices"
+        ].includes(d.statut)) {
+            attentes++;
+        }
+
+    });
+
+
+    $("totalContribue").textContent = formatF(total);
+    $("gainsAttendus").textContent = formatF(gains);
+    $("contributionsActives").textContent = actives;
+    $("attenteReception").textContent = attentes;
+
+    $("jumelages").textContent =
+        Object.keys(matches || {}).length;
+
+    $("totalDemandes").textContent = liste.length;
+
+}
+
+
+/* RETRAITS DE PARRAINAGE (saisis sur la page Parrainage) */
+
+function afficherRetraitsParrainage(data) {
+
+    const conteneur = $("retraitsParrainageContainer");
+
+    const liste = Object.values(data || {})
+        .filter(Boolean)
+        .sort((a, b) => nombre(b.dateCreation) - nombre(a.dateCreation));
+
+    if (!liste.length) {
+        conteneur.innerHTML = '<div class="empty">Aucun retrait de parrainage.</div>';
+        return;
+    }
+
+    const libelles = {
+        en_attente_jumelage: "En attente de jumelage",
+        jumelage_partiel: "Jumelage partiel",
+        paiement_declare: "Paiement déclaré",
+        en_attente_reception: "En attente de confirmation",
+        termine: "Retrait terminé",
+        confirme: "Retrait terminé",
+        annule: "Annulé",
+        rejete: "Rejeté"
+    };
+
+    conteneur.innerHTML = liste.map(r => `
+        <div class="history-card">
+            <div class="history-top">
+                <strong>Retrait parrainage · ${formatF(r.montant)}</strong>
+                <span class="status">${echapper(libelles[r.statut] || "En attente")}</span>
+            </div>
+            <p class="info-label" style="margin-top:8px">
+                ${echapper(new Date(nombre(r.dateCreation)).toLocaleString("fr-FR"))}
+            </p>
+            ${r.message ? `<p class="info-label">${echapper(r.message)}</p>` : ""}
+        </div>
+    `).join("");
+
+}
+
+
+/* AVIS : PAIEMENT OBLIGATOIRE SOUS 24 H (quand une contribution est lancée ou un paiement est dû) */
+
+function actualiserAvisPaiement() {
+
+    const zone = $("avisPaiement");
+    if (!zone) return;
+
+    /* MODIFIÉ : teste le vrai statut écrit par contributions.html */
+    const contributionLancee = Object.values(demandesUtilisateur || {}).some(d =>
+        d && ["en_attente_verification", "en_attente_validation", "en_attente_jumelage", "jumelage_partiel"].includes(d.statut)
+    );
+
+    const paiementAFaire = Object.values(matchesUtilisateur || {}).some(m =>
+        m && m.role === "payeur" && m.statut === "en_cours_paiement"
+    );
+
+    zone.style.display = (contributionLancee || paiementAFaire) ? "flex" : "none";
+
+}
+
+
+/* CONNEXION ET SYNCHRONISATION FIREBASE */
+
+onAuthStateChanged(auth, user => {
+
+    if (!user) {
+        window.location.replace("index.html");
+        return;
+    }
+
+    currentUserUid = user.uid;
+
+    if (ecouteursActifs) return;
+
+    ecouteursActifs = true;
+
+
+    surveillerCompte(user.uid);
+
+    surveillerMessages(user.uid);
+
+
+    /* CONTRIBUTIONS PERSONNELLES */
+
+    onValue(
+        ref(db, `contributionRequests/${user.uid}`),
+
+        snapshot => {
+
+            demandesUtilisateur = snapshot.val() || {};
+
+            actualiserAvisPaiement();
+
+            actualiserStatistiques(
+                demandesUtilisateur,
+                matchesUti
