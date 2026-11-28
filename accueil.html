@@ -420,14 +420,15 @@ header {
 
 .payment-notice {
     display:flex;
-    gap:12px;
+    gap:10px;
     align-items:flex-start;
-    margin:4px 0 14px;
-    padding:15px;
-    border-radius:16px;
+    max-width:330px;
+    margin:4px auto 14px;
+    padding:10px 12px;
+    border-radius:14px;
     background:linear-gradient(135deg,rgba(255,77,77,.16),rgba(228,185,93,.08));
     border:1px solid rgba(255,120,80,.45);
-    box-shadow:0 10px 28px rgba(0,0,0,.3);
+    box-shadow:0 8px 20px rgba(0,0,0,.3);
 }
 
 #avisPaiement {
@@ -435,27 +436,27 @@ header {
 }
 
 .payment-notice-icon {
-    width:38px;
-    height:38px;
+    width:30px;
+    height:30px;
     flex-shrink:0;
     border-radius:50%;
     display:grid;
     place-items:center;
     background:rgba(255,77,77,.18);
     color:#ff8a7a;
-    font-size:16px;
+    font-size:13px;
 }
 
 .payment-notice strong {
     display:block;
-    font-size:13px;
+    font-size:12px;
     color:#ffd9c9;
-    margin-bottom:5px;
+    margin-bottom:3px;
 }
 
 .payment-notice p {
-    font-size:12px;
-    line-height:1.6;
+    font-size:11px;
+    line-height:1.45;
     color:#e8c9b8;
 }
 
@@ -881,7 +882,7 @@ nav a span {
         </div>
     </div>
 
-    <h3 class="section-title">Mes paiements et dépôts</h3>
+    <h3 class="section-title" style="display:none">Mes paiements et dépôts</h3>
 
     <div id="avisPaiement" class="payment-notice">
         <div class="payment-notice-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
@@ -895,9 +896,9 @@ nav a span {
         <div class="empty">Chargement...</div>
     </div>
 
-    <h3 class="section-title">Retraits de parrainage</h3>
+    <h3 class="section-title" style="display:none">Retraits de parrainage</h3>
 
-    <div id="retraitsParrainageContainer">
+    <div id="retraitsParrainageContainer" style="display:none">
         <div class="empty">Aucun retrait de parrainage.</div>
     </div>
 
