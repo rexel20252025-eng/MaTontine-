@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -893,6 +894,75 @@ nav a span {
 .progress-fill {
     background:linear-gradient(90deg,#e4b95d,#66e4b4,#4fd1c5);
     box-shadow:0 0 10px rgba(102,228,180,.45);
+}
+
+/* Actions du bénéficiaire */
+.actions-reception {
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+}
+
+.actions-reception .btn-confirm,
+.btn-refuser {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    width:100%;
+    padding:11px;
+    border-radius:12px;
+    font-size:12px;
+    font-weight:800;
+    cursor:pointer;
+}
+
+.actions-reception .btn-confirm {
+    margin:0;
+}
+
+.btn-refuser {
+    border:1px solid rgba(255,77,77,.5);
+    background:linear-gradient(135deg,rgba(255,77,77,.18),rgba(120,20,20,.25));
+    color:#ff9a9a;
+    box-shadow:0 6px 16px rgba(255,77,77,.12);
+    transition:transform .15s ease, box-shadow .15s ease;
+}
+
+.btn-refuser:hover:not(:disabled) {
+    transform:translateY(-1px);
+    box-shadow:0 8px 20px rgba(255,77,77,.22);
+}
+
+.btn-refuser:disabled {
+    opacity:.5;
+    cursor:not-allowed;
+}
+
+/* Avertissement côté payeur : paiement refusé */
+.payment-refused {
+    display:flex;
+    gap:10px;
+    align-items:flex-start;
+    padding:10px 12px;
+    margin-bottom:12px;
+    border-radius:12px;
+    background:rgba(255,77,77,.12);
+    border:1px solid rgba(255,77,77,.4);
+    color:#ffc9c9;
+    font-size:11px;
+    line-height:1.5;
+}
+
+.payment-refused i {
+    color:#ff8a7a;
+    margin-top:2px;
+}
+
+.payment-refused strong {
+    display:block;
+    font-size:12px;
+    margin-bottom:2px;
 }
 </style>
 </head>
@@ -2732,6 +2802,95 @@ window.confirmerBienRecu = async function(matchId) {
 };
 
 
+/* LE BÉNÉFICIAIRE SIGNALE UN PAIEMENT NON REÇU */
+
+window.refuserReception = async function(matchId) {
+
+    if (!currentUserUid) return;
+
+    if (compteBloque) {
+        alert("Votre compte est bloqué. Contactez l'administration.");
+        return;
+    }
+
+    const motif = prompt(
+        "Pourquoi n'avez-vous pas reçu le paiement ? (facultatif)",
+        ""
+    );
+
+    if (motif === null) return;
+
+    if (!confirm("Confirmer que vous n'avez pas reçu ce paiement ? Le payeur devra vérifier et redéclarer son dépôt.")) {
+        return;
+    }
+
+    const maintenant = Date.now();
+    const motifFinal = motif.trim() || "Paiement non reçu";
+
+    // Nouveau délai de 24 h pour que le payeur puisse redéclarer
+    const nouvelleLimite = maintenant + 24 * 60 * 60 * 1000;
+
+    try {
+
+        const matchRef = ref(db, `jumelages/${currentUserUid}/${matchId}`);
+
+        const resultat = await runTransaction(
+            matchRef,
+
+            actuel => {
+
+                if (
+                    !actuel ||
+                    actuel.role !== "receveur" ||
+                    actuel.statut !== "paiement_declare"
+                ) {
+                    return;
+                }
+
+                return {
+                    ...actuel,
+                    statut: "en_cours_paiement",
+                    motifRefus: motifFinal,
+                    dateRefus: maintenant,
+                    limitePaiement: nouvelleLimite
+                };
+
+            },
+
+            { applyLocally:false }
+        );
+
+        if (!resultat.committed) {
+            alert("Ce paiement ne peut plus être refusé (il a déjà été traité ou n'a pas été déclaré).");
+            return;
+        }
+
+        const match = resultat.snapshot.val();
+
+        await update(ref(db), {
+            [`jumelages/${match.payeurUid}/${matchId}/statut`]: "en_cours_paiement",
+            [`jumelages/${match.payeurUid}/${matchId}/motifRefus`]: motifFinal,
+            [`jumelages/${match.payeurUid}/${matchId}/dateRefus`]: maintenant,
+            [`jumelages/${match.payeurUid}/${matchId}/limitePaiement`]: nouvelleLimite
+        });
+
+        afficherNotification(
+            "Vous avez signalé un paiement non reçu. Le payeur a été prévenu.",
+            "refus_" + matchId
+        );
+
+        alert("Le payeur a été informé qu'il n'a pas été reçu. Il devra vérifier son transfert et redéclarer son dépôt.");
+
+    } catch (error) {
+
+        console.error("Erreur refus de réception :", error);
+        alert("Impossible d'enregistrer le refus : " + error.message);
+
+    }
+
+};
+
+
 /* MESSAGERIE PRIVÉE AVEC LECTURE AUTOMATIQUE */
 
 window.ouvrirChat = function(uid, nom) {
@@ -3166,6 +3325,20 @@ async function afficherJumelages(matches) {
                 }
 
                 ${
+                    match.motifRefus && !depotDeclare
+                    ? `
+                        <div class="payment-refused">
+                            <i class="fa-solid fa-circle-exclamation"></i>
+                            <div>
+                                <strong>Paiement non reçu par le bénéficiaire</strong>
+                                <span>${echapper(match.motifRefus)}. Vérifiez votre transfert puis redéclarez le dépôt.</span>
+                            </div>
+                        </div>
+                    `
+                    : ""
+                }
+
+                ${
                     delaiDepasse && !depotDeclare
                     ? `
                         <p class="payment-warning">
@@ -3255,13 +3428,25 @@ async function afficherJumelages(matches) {
                             Vérifiez votre compte avant de confirmer.
                         </div>
 
-                        <button
-                            class="btn-confirm"
-                            data-confirm-match="${echapper(match.id)}"
-                            ${compteBloque ? "disabled" : ""}
-                        >
-                            J'ai bien reçu l'argent
-                        </button>
+                        <div class="actions-reception">
+                            <button
+                                class="btn-confirm"
+                                data-confirm-match="${echapper(match.id)}"
+                                ${compteBloque ? "disabled" : ""}
+                            >
+                                <i class="fa-solid fa-circle-check"></i>
+                                J'ai bien reçu l'argent
+                            </button>
+
+                            <button
+                                class="btn-refuser"
+                                data-refuse-match="${echapper(match.id)}"
+                                ${compteBloque ? "disabled" : ""}
+                            >
+                                <i class="fa-solid fa-circle-xmark"></i>
+                                Je n'ai pas reçu
+                            </button>
+                        </div>
                     `
                     : `
                         <p class="payment-warning">
@@ -3311,9 +3496,8 @@ $("jumelagesActifsContainer").addEventListener(
         }
 
         const boutonDepot = event.target.closest("[data-declare-match]");
-
         const boutonReception = event.target.closest("[data-confirm-match]");
-
+        const boutonRefus = event.target.closest("[data-refuse-match]");
 
         if (boutonDepot) {
 
@@ -3333,7 +3517,6 @@ $("jumelagesActifsContainer").addEventListener(
 
         }
 
-
         if (boutonReception) {
 
             if (boutonReception.disabled) return;
@@ -3346,6 +3529,24 @@ $("jumelagesActifsContainer").addEventListener(
                 );
             } finally {
                 boutonReception.disabled = false;
+            }
+
+            return;
+
+        }
+
+        if (boutonRefus) {
+
+            if (boutonRefus.disabled) return;
+
+            boutonRefus.disabled = true;
+
+            try {
+                await window.refuserReception(
+                    boutonRefus.dataset.refuseMatch
+                );
+            } finally {
+                boutonRefus.disabled = false;
             }
 
         }
@@ -3604,247 +3805,3 @@ function actualiserStatistiques(demandes, matches) {
         if (!estAnnule(d)) {
             total += nombre(d.montant);
             gains += calculerGain(d);
-        }
-
-        if (d.statut === "en_cours") {
-            actives++;
-        }
-
-        if ([
-            "en_attente_reception",
-            "attente_beneficiaire",
-            "paiement_partiel",
-            "en_cours_paiement",
-            "en_attente_reception_benefices"
-        ].includes(d.statut)) {
-            attentes++;
-        }
-
-    });
-
-
-    $("totalContribue").textContent = formatF(total);
-    $("gainsAttendus").textContent = formatF(gains);
-    $("contributionsActives").textContent = actives;
-    $("attenteReception").textContent = attentes;
-
-    $("jumelages").textContent =
-        Object.keys(matches || {}).length;
-
-    $("totalDemandes").textContent = liste.length;
-
-}
-
-
-/* RETRAITS DE PARRAINAGE (saisis sur la page Parrainage) */
-
-function afficherRetraitsParrainage(data) {
-
-    const conteneur = $("retraitsParrainageContainer");
-
-    const liste = Object.values(data || {})
-        .filter(Boolean)
-        .sort((a, b) => nombre(b.dateCreation) - nombre(a.dateCreation));
-
-    if (!liste.length) {
-        conteneur.innerHTML = '<div class="empty">Aucun retrait de parrainage.</div>';
-        return;
-    }
-
-    const libelles = {
-        en_attente_jumelage: "En attente de jumelage",
-        jumelage_partiel: "Jumelage partiel",
-        paiement_declare: "Paiement déclaré",
-        en_attente_reception: "En attente de confirmation",
-        termine: "Retrait terminé",
-        confirme: "Retrait terminé",
-        annule: "Annulé",
-        rejete: "Rejeté"
-    };
-
-    conteneur.innerHTML = liste.map(r => `
-        <div class="history-card">
-            <div class="history-top">
-                <strong>Retrait parrainage · ${formatF(r.montant)}</strong>
-                <span class="status">${echapper(libelles[r.statut] || "En attente")}</span>
-            </div>
-            <p class="info-label" style="margin-top:8px">
-                ${echapper(new Date(nombre(r.dateCreation)).toLocaleString("fr-FR"))}
-            </p>
-            ${r.message ? `<p class="info-label">${echapper(r.message)}</p>` : ""}
-        </div>
-    `).join("");
-
-}
-
-
-/* AVIS : PAIEMENT OBLIGATOIRE SOUS 24 H (quand une contribution est lancée ou un paiement est dû) */
-
-function actualiserAvisPaiement() {
-
-    const zone = $("avisPaiement");
-    if (!zone) return;
-
-    /* MODIFIÉ : teste le vrai statut écrit par contributions.html */
-    const contributionLancee = Object.values(demandesUtilisateur || {}).some(d =>
-        d && ["en_attente_verification", "en_attente_validation", "en_attente_jumelage", "jumelage_partiel"].includes(d.statut)
-    );
-
-    const paiementAFaire = Object.values(matchesUtilisateur || {}).some(m =>
-        m && m.role === "payeur" && m.statut === "en_cours_paiement"
-    );
-
-    zone.style.display = (contributionLancee || paiementAFaire) ? "flex" : "none";
-
-}
-
-
-/* CONNEXION ET SYNCHRONISATION FIREBASE */
-
-onAuthStateChanged(auth, user => {
-
-    if (!user) {
-        window.location.replace("index.html");
-        return;
-    }
-
-    currentUserUid = user.uid;
-
-    if (ecouteursActifs) return;
-
-    ecouteursActifs = true;
-
-
-    surveillerCompte(user.uid);
-
-    surveillerMessages(user.uid);
-
-
-    /* CONTRIBUTIONS PERSONNELLES */
-
-    onValue(
-        ref(db, `contributionRequests/${user.uid}`),
-
-        snapshot => {
-
-            demandesUtilisateur = snapshot.val() || {};
-
-            actualiserAvisPaiement();
-
-            actualiserStatistiques(
-                demandesUtilisateur,
-                matchesUtilisateur
-            );
-
-            afficherHistorique(demandesUtilisateur);
-
-            verifierCyclesTermines(demandesUtilisateur);
-
-            programmerMoteur();
-
-        },
-
-        error => {
-            console.error("Erreur contributions personnelles :", error);
-        }
-
-    );
-
-
-    /* JUMELAGES PERSONNELS */
-
-    onValue(
-        ref(db, `jumelages/${user.uid}`),
-
-        snapshot => {
-
-            matchesUtilisateur = snapshot.val() || {};
-
-            actualiserAvisPaiement();
-
-            actualiserStatistiques(
-                demandesUtilisateur,
-                matchesUtilisateur
-            );
-
-            afficherJumelages(
-                Object.values(matchesUtilisateur)
-            );
-
-            programmerMoteur();
-
-        },
-
-        error => {
-            console.error("Erreur jumelages personnels :", error);
-        }
-
-    );
-
-
-    /* RETRAITS DE PARRAINAGE */
-
-    onValue(
-        ref(db, `demandesRetraitParrainage/${user.uid}`),
-
-        snapshot => {
-            afficherRetraitsParrainage(snapshot.val());
-        },
-
-        error => {
-            console.error("Erreur retraits parrainage :", error);
-        }
-
-    );
-
-
-    /* ÉCOUTE GLOBALE DES CONTRIBUTIONS */
-
-    onValue(
-        ref(db, "contributionRequests"),
-
-        () => {
-            programmerMoteur();
-        },
-
-        error => {
-            console.error("Erreur écoute globale des contributions :", error);
-        }
-
-    );
-
-
-    /* ÉCOUTE GLOBALE DES JUMELAGES */
-
-    onValue(
-        ref(db, "jumelages"),
-
-        () => {
-            programmerMoteur();
-        },
-
-        error => {
-            console.error("Erreur écoute globale des jumelages :", error);
-        }
-
-    );
-
-
-    programmerMoteur();
-
-
-    if (moteurTimer) clearInterval(moteurTimer);
-
-    moteurTimer = setInterval(() => {
-        programmerMoteur();
-    }, 30000);
-
-
-    demarrerCompteCycles();
-
-});
-
-</script>
-
-</body>
-</html>
