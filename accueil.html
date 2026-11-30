@@ -973,6 +973,12 @@ nav a span {
     padding:16px;
     text-decoration:none;
     color:var(--text);
+    transition:border-color .2s ease, background .2s ease;
+}
+
+.groupe-card.ferme {
+    background:linear-gradient(135deg,#2b1515,#161112);
+    border-color:rgba(255,92,92,.55);
 }
 
 .groupe-card .groupe-icone {
@@ -985,6 +991,11 @@ nav a span {
     background:#2c2314;
     color:var(--gold);
     font-size:18px;
+}
+
+.groupe-card.ferme .groupe-icone {
+    background:rgba(255,92,92,.16);
+    color:#ff8f8f;
 }
 
 .groupe-card strong {
@@ -1000,9 +1011,17 @@ nav a span {
     margin-top:3px;
 }
 
+.groupe-card.ferme span {
+    color:#ffaeae;
+}
+
 .groupe-card > i {
     margin-left:auto;
     color:var(--gold);
+}
+
+.groupe-card.ferme > i {
+    color:#ff8f8f;
 }
 
 /* Bouton WhatsApp flottant et déplaçable */
@@ -1025,6 +1044,12 @@ nav a span {
     cursor:grab;
     user-select:none;
     text-decoration:none;
+    transition:background .2s ease, box-shadow .2s ease;
+}
+
+#whatsappFloat.ferme {
+    background:#6b2727;
+    box-shadow:0 8px 24px rgba(255,77,77,.28);
 }
 
 #whatsappFloat.dragging {
@@ -1187,11 +1212,11 @@ nav a span {
 
     <h3 class="section-title">Groupe</h3>
 
-    <a href="groupe.html" class="groupe-card">
-        <div class="groupe-icone"><i class="fa-solid fa-user-group"></i></div>
+    <a href="groupe.html" class="groupe-card" id="carteGroupe">
+        <div class="groupe-icone" id="iconeCarteGroupe"><i class="fa-solid fa-user-group"></i></div>
         <div>
             <strong>Discussion du groupe</strong>
-            <span>Échangez avec les membres et envoyez des photos</span>
+            <span id="etatCarteGroupe">Échangez avec les membres et envoyez des photos</span>
         </div>
         <i class="fa-solid fa-chevron-right"></i>
     </a>
@@ -1282,7 +1307,7 @@ nav a span {
     </div>
 </div>
 
-<!-- BOUTON WHATSAPP FLOTTANT (déplaçable) avec compteur rouge de messages du groupe -->
+<!-- BOUTON WHATSAPP FLOTTANT (déplaçable) relié aux messages du groupe et à l'état du groupe -->
 <a id="whatsappFloat" href="groupe.html" aria-label="Groupe MaTontine">
     <i class="fa-brands fa-whatsapp"></i>
     <span class="whatsapp-dot" id="whatsappDot">0</span>
@@ -1383,10 +1408,12 @@ let verificationCyclesEnCours = false;
 let ecouteursActifs = false;
 
 let compteBloque = false;
+let groupeFerme = false;
 let conversationActive = "";
 let ecouteChat = null;
 let ecouteMessagesNotifications = null;
 let ecouteGroupeNotifications = null;
+let ecouteEtatGroupe = null;
 
 let nombreMessagesNonLus = 0;
 let compteurMessagesPrecedent = 0;
@@ -1489,6 +1516,66 @@ function actualiserBadgeMessages() {
     badge.classList.toggle(
         "visible",
         nombreMessagesNonLus > 0
+    );
+}
+
+
+/* ÉTAT DE FERMETURE DU GROUPE (RELIÉ À ADMIN-GROUPE.HTML) */
+
+function appliquerEtatGroupe(ferme) {
+    groupeFerme = Boolean(ferme);
+
+    const carte = $("carteGroupe");
+    const icone = $("iconeCarteGroupe");
+    const texte = $("etatCarteGroupe");
+    const floatBtn = $("whatsappFloat");
+
+    if (carte && icone && texte) {
+        carte.classList.toggle("ferme", groupeFerme);
+        if (groupeFerme) {
+            icone.innerHTML = `<i class="fa-solid fa-lock"></i>`;
+            texte.textContent = "Groupe fermé par le grand admin — lecture seule";
+        } else {
+            icone.innerHTML = `<i class="fa-solid fa-user-group"></i>`;
+            texte.textContent = "Échangez avec les membres et envoyez des photos";
+        }
+    }
+
+    if (floatBtn) {
+        floatBtn.classList.toggle("ferme", groupeFerme);
+        floatBtn.setAttribute(
+            "aria-label",
+            groupeFerme ? "Groupe MaTontine (fermé)" : "Groupe MaTontine"
+        );
+    }
+}
+
+function surveillerEtatGroupe() {
+    if (ecouteEtatGroupe) {
+        ecouteEtatGroupe();
+        ecouteEtatGroupe = null;
+    }
+
+    ecouteEtatGroupe = onValue(
+        ref(db, "groupeConfig"),
+        snapshot => {
+            const cfg = snapshot.val() || {};
+            const etatPrecedent = groupeFerme;
+            const nouvelEtat = cfg.ferme === true;
+            appliquerEtatGroupe(nouvelEtat);
+
+            if (etatPrecedent !== nouvelEtat) {
+                afficherNotification(
+                    nouvelEtat
+                        ? "Le grand administrateur a fermé le groupe."
+                        : "Le groupe est de nouveau ouvert aux membres.",
+                    "etat_groupe_" + nouvelEtat + "_" + (cfg.dateModification || Date.now())
+                );
+            }
+        },
+        error => {
+            console.error("Erreur écoute état du groupe :", error);
+        }
     );
 }
 
@@ -1675,6 +1762,10 @@ $("btnDeconnexion").addEventListener("click", async () => {
         if (ecouteGroupeNotifications) {
             ecouteGroupeNotifications();
             ecouteGroupeNotifications = null;
+        }
+        if (ecouteEtatGroupe) {
+            ecouteEtatGroupe();
+            ecouteEtatGroupe = null;
         }
         await signOut(auth);
         window.location.replace("index.html");
@@ -1975,7 +2066,6 @@ async function libererVerrou(token) {
 
 /* CALCUL DU GAIN */
 
-/* Chemin de la demande d'un bénéficiaire : contribution ou retrait de parrainage */
 function cheminBeneficiaire(benef) {
     return benef.typeDemande === "retrait_parrainage"
         ? `demandesRetraitParrainage/${benef.uid}/${benef.demandeId}`
@@ -2002,7 +2092,6 @@ function calculerGain(req) {
 
 /* MOTEUR DE JUMELAGE AUTOMATIQUE */
 
-/* COMMISSION DE PARRAINAGE : 10 % sur le 1er cycle, 7 % sur le 5e cycle du filleul */
 async function creerCommissionParrainage({ filleulUid, filleulNom, parrainUid, demandeId, montant, numeroCycle }) {
 
     if (!parrainUid || parrainUid === filleulUid) return;
@@ -2012,7 +2101,6 @@ async function creerCommissionParrainage({ filleulUid, filleulNom, parrainUid, d
 
     const commissionRef = ref(db, `commissionsParrainage/${parrainUid}/${filleulUid}_${demandeId}`);
 
-    // Une même contribution ne doit être créditée qu'une fois
     const existante = await get(commissionRef);
     if (existante.exists()) return;
 
@@ -2073,9 +2161,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
         const beneficiaires = [];
         const reservationsActives = {};
 
-
-        /* RÉSERVATIONS EXISTANTES */
-
         Object.entries(tousMatches).forEach(([uid, liste]) => {
 
             Object.values(liste || {}).forEach(match => {
@@ -2094,9 +2179,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
         });
 
-
-        /* DÉLAI DE 24 H DÉPASSÉ : jumelage annulé, montant remis en file, compte du payeur bloqué */
-
         const updatesExpiration = {};
         const maintenantExpiration = Date.now();
 
@@ -2114,7 +2196,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                 const benefUid = m.beneficiaireUid;
                 const estRetrait = m.typeDemande === "retrait_parrainage";
 
-                // Le bénéficiaire récupère sa réserve
                 const cheminBenef = estRetrait
                     ? `demandesRetraitParrainage/${benefUid}/${m.demandeBenefId}`
                     : `contributionRequests/${benefUid}/${m.demandeBenefId}`;
@@ -2128,7 +2209,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                     updatesExpiration[`${cheminBenef}/montantReserve`] = donneesBenef.montantReserve;
                 }
 
-                // Le payeur récupère son budget
                 const cheminPayeur = `contributionRequests/${payeurUid}/${m.demandePayeurId}`;
                 const donneesPayeur = toutesDemandes[payeurUid]?.[m.demandePayeurId];
 
@@ -2150,15 +2230,9 @@ async function verifierEtDeclencherJumelagesGlobal() {
                 updatesExpiration[`jumelages/${benefUid}/${matchId}/statut`] = "expire";
                 updatesExpiration[`jumelages/${payeurUid}/${matchId}/dateExpiration`] = maintenantExpiration;
 
-                console.warn("Délai dépassé, jumelage expiré :", matchId);
-
             });
 
         });
-
-
-        /* PÉNALITÉ : à l'expiration (24 h), le compte du payeur défaillant est bloqué.
-           Le blocage empêche la connexion (le statut doit être « actif » pour se connecter). */
 
         Object.entries(tousMatches).forEach(([payeurUid, liste]) => {
 
@@ -2188,18 +2262,12 @@ async function verifierEtDeclencherJumelagesGlobal() {
                 };
                 updatesExpiration[`jumelages/${payeurUid}/${matchId}/penaliteAppliquee`] = true;
 
-                console.warn("Compte bloqué pour retard de paiement :", payeurUid);
-
             });
 
         });
 
-
-        /* IDENTIFICATION DES MEMBRES */
-
         Object.entries(toutesDemandes).forEach(([uid, liste]) => {
 
-            // Pas de profil membre = demande orpheline : ignorée
             if (!users[uid]) return;
 
             const user = users[uid];
@@ -2233,7 +2301,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
                 };
 
-
                 if (
                     ["en_attente_jumelage", "jumelage_partiel"].includes(req.statut)
                 ) {
@@ -2252,7 +2319,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
                 }
 
-
                 const statutsBeneficiaires = [
                     "en_attente_reception",
                     "attente_beneficiaire",
@@ -2263,7 +2329,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
                 if (statutsBeneficiaires.includes(req.statut)) {
 
-                    // Un bénéficiaire sans numéro de réception ne peut pas être jumelé
                     if (!user.numeroReception) return;
 
                     const gain = calculerGain(req);
@@ -2284,7 +2349,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                         reserve < 0 ||
                         recu + reserve > gain
                     ) {
-                        console.error("Demande bénéficiaire incohérente :", uid, id);
                         return;
                     }
 
@@ -2304,8 +2368,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
         });
 
-
-        /* RETRAITS DE PARRAINAGE : le membre reçoit, un contributeur paie */
         Object.entries(retraitsParrainage).forEach(([uid, liste]) => {
 
             const user = users[uid];
@@ -2346,7 +2408,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
         });
 
-
         payeurs.sort((a, b) =>
             nombre(a.dateCreation) - nombre(b.dateCreation)
         );
@@ -2356,15 +2417,11 @@ async function verifierEtDeclencherJumelagesGlobal() {
             nombre(b.dateCycleTermine || b.dateCreation)
         );
 
-
         const updates = { ...updatesExpiration };
         const maintenant = Date.now();
         const limite = maintenant + 24 * 60 * 60 * 1000;
 
-
         const commissionsAFaire = [];
-
-        /* ASSOCIATION AUTOMATIQUE */
 
         for (const payeur of payeurs) {
 
@@ -2382,7 +2439,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
             const groupeId =
                 payeur.groupeJumelageId ||
                 push(ref(db, "jumelageGroupes")).key;
-
 
             for (const benef of beneficiaires) {
 
@@ -2428,7 +2484,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
                 };
 
-
                 updates[`jumelages/${payeur.uid}/${matchId}`] = {
                     ...match,
                     role:"payeur"
@@ -2439,7 +2494,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                     role:"receveur"
                 };
 
-
                 const nouvelleReserve =
                     nombre(benef.montantReserve) + montantPaiement;
 
@@ -2447,7 +2501,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                     benef.gainCalcule -
                     nombre(benef.montantRecu) -
                     nouvelleReserve;
-
 
                 if (
                     nouvelleReserve + nombre(benef.montantRecu) >
@@ -2461,7 +2514,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
                 }
 
-
                 updates[
                     `${cheminBeneficiaire(benef)}/montantReserve`
                 ] = nouvelleReserve;
@@ -2474,7 +2526,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                     `${cheminBeneficiaire(benef)}/gainPrevu`
                 ] = benef.gainCalcule;
 
-
                 if (benef.statut !== "en_attente_reception_benefices") {
 
                     updates[
@@ -2482,7 +2533,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                     ] = "en_attente_reception";
 
                 }
-
 
                 budget -= montantPaiement;
                 montantAffecte += montantPaiement;
@@ -2492,7 +2542,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                 benef.resteDisponible = Math.max(0, nouveauReste);
 
             }
-
 
             if (nombreNouveaux > 0) {
 
@@ -2532,14 +2581,8 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
         }
 
-
-        /* MODIFIÉ : bloc d'amorçage supprimé. Le moteur ne désigne plus de bénéficiaire
-           automatiquement : c'est l'administration qui passe une demande en réception. */
-
-
         if (Object.keys(updates).length > 0) {
             await update(ref(db), updates);
-            console.log("Jumelages automatiquement enregistrés.");
 
             for (const c of commissionsAFaire) {
                 try {
@@ -2648,12 +2691,10 @@ window.declarerDepot = async function(matchId) {
             { applyLocally:false }
         );
 
-
         if (!resultat.committed) {
             alert("Ce dépôt a déjà été déclaré ou le jumelage n'est plus actif.");
             return;
         }
-
 
         const match = resultat.snapshot.val();
 
@@ -2729,12 +2770,10 @@ window.confirmerBienRecu = async function(matchId) {
             { applyLocally:false }
         );
 
-
         if (!claim.committed) {
             alert("Ce paiement est déjà confirmé ou en cours de confirmation.");
             return;
         }
-
 
         const match = claim.snapshot.val();
 
@@ -2746,7 +2785,6 @@ window.confirmerBienRecu = async function(matchId) {
             throw new Error("Montant invalide.");
         }
 
-
         const estRetrait = match.typeDemande === "retrait_parrainage";
 
         const benefRef = ref(
@@ -2755,7 +2793,6 @@ window.confirmerBienRecu = async function(matchId) {
                 ? `demandesRetraitParrainage/${currentUserUid}/${match.demandeBenefId}`
                 : `contributionRequests/${currentUserUid}/${match.demandeBenefId}`
         );
-
 
         const benefTransaction = await runTransaction(
             benefRef,
@@ -2801,13 +2838,11 @@ window.confirmerBienRecu = async function(matchId) {
             { applyLocally:false }
         );
 
-
         if (!benefTransaction.committed) {
             throw new Error(
                 "Montant non confirmé : vérifiez la réserve et le gain prévu."
             );
         }
-
 
         const benef = benefTransaction.snapshot.val();
 
@@ -2821,10 +2856,8 @@ window.confirmerBienRecu = async function(matchId) {
         const cycleDejaTermine =
             benef.statut === "en_attente_reception_benefices";
 
-
         if (estRetrait) {
 
-            // Retrait de parrainage : pas de nouveau cycle, on libère la réserve du parrain
             await runTransaction(
                 ref(db, `users/${currentUserUid}/soldeParrainageReserve`),
                 actuel => Math.max(0, nombre(actuel) - montant)
@@ -2888,7 +2921,6 @@ window.confirmerBienRecu = async function(matchId) {
 
         }
 
-
         updates[
             `jumelages/${currentUserUid}/${matchId}/statut`
         ] = "confirme";
@@ -2904,7 +2936,6 @@ window.confirmerBienRecu = async function(matchId) {
         updates[
             `jumelages/${match.payeurUid}/${matchId}/dateConfirmation`
         ] = maintenant;
-
 
         const payeurReqRef = ref(
             db,
@@ -2937,7 +2968,6 @@ window.confirmerBienRecu = async function(matchId) {
 
         const budgetRestant = nombre(payeur.montantRestant);
 
-
         if (
             budgetRestant <= 0 &&
             autresNonConfirmes.length === 0
@@ -2963,14 +2993,12 @@ window.confirmerBienRecu = async function(matchId) {
 
         }
 
-
         await update(ref(db), updates);
 
         afficherNotification(
             "Un paiement a été confirmé.",
             "reception_" + matchId
         );
-
 
         if (restant <= 0 && cycleDejaTermine) {
 
@@ -3032,8 +3060,6 @@ window.refuserReception = async function(matchId) {
 
     const maintenant = Date.now();
     const motifFinal = motif.trim() || "Paiement non reçu";
-
-    // Nouveau délai de 24 h pour que le payeur puisse redéclarer
     const nouvelleLimite = maintenant + 24 * 60 * 60 * 1000;
 
     try {
@@ -3155,15 +3181,11 @@ window.ouvrirChat = function(uid, nom) {
                     "chat-bubble " +
                     (m.expediteur === currentUserUid ? "mine" : "");
 
-                /* TEXTE DU MESSAGE */
-
                 if (m.texte) {
                     const texte = document.createElement("p");
                     texte.textContent = m.texte;
                     bulle.appendChild(texte);
                 }
-
-                /* PHOTO DU MESSAGE */
 
                 if (m.imageUrl) {
 
@@ -3313,8 +3335,6 @@ window.envoyerChat = async function() {
         let imageUrl = "";
         let imagePath = "";
 
-        /* ENVOI SUR CLOUDINARY */
-
         if (fichier) {
 
             selection.textContent = "Envoi de la photo en cours...";
@@ -3341,8 +3361,6 @@ window.envoyerChat = async function() {
             imagePath = resultat.public_id;
 
         }
-
-        /* ENREGISTREMENT DU MESSAGE DANS FIREBASE */
 
         const messageRef = push(
             ref(db, "messagesPrives/" + conversationActive)
@@ -3396,7 +3414,6 @@ $("chatInput").addEventListener("keydown", event => {
 
 /* AFFICHAGE DES JUMELAGES */
 
-/* BARRE DE PROGRESSION D'UN JUMELAGE : avancement du cycle de la contribution */
 function calculerPourcentageCycle(debut, fin) {
     if (!debut || !fin || fin <= debut) return 0;
     const pct = ((Date.now() - debut) / (fin - debut)) * 100;
@@ -3445,7 +3462,6 @@ async function afficherJumelages(matches) {
         !["confirme", "expire"].includes(m.statut)
     );
 
-
     if (!actifs.length) {
 
         container.innerHTML = `
@@ -3457,7 +3473,6 @@ async function afficherJumelages(matches) {
         return;
 
     }
-
 
     for (const match of actifs) {
 
@@ -3471,7 +3486,6 @@ async function afficherJumelages(matches) {
 
         const dateLimite = nombre(match.limitePaiement);
         const delaiDepasse = dateLimite > 0 && Date.now() > dateLimite;
-
 
         if (match.role === "payeur") {
 
@@ -3764,7 +3778,6 @@ $("jumelagesActifsContainer").addEventListener(
 
 /* HISTORIQUE */
 
-/* PROGRESSION DU FILLEUL : copiée dans parrainages/{parrain}/{filleul} pour que le parrain la voie */
 async function synchroniserProgressionParrain(demandes) {
 
     const parrainUid = profilUtilisateur.parrainUid;
@@ -3814,7 +3827,6 @@ function afficherHistorique(demandes) {
         )
         .slice(0, 5);
 
-
     if (!liste.length) {
 
         container.innerHTML = `
@@ -3827,8 +3839,6 @@ function afficherHistorique(demandes) {
 
     }
 
-
-    /* MODIFIÉ : libellés ajoutés pour en_attente_verification et en_attente_reception */
     const statuts = {
 
         "en_attente_verification":"En cours de validation",
@@ -3846,7 +3856,6 @@ function afficherHistorique(demandes) {
 
     };
 
-
     liste.forEach(d => {
 
         const statut = statuts[d.statut] ||
@@ -3860,7 +3869,6 @@ function afficherHistorique(demandes) {
 
         const cycleActif =
             d.statut === "en_cours" && dateFin > 0;
-
 
         const card = document.createElement("div");
 
@@ -4029,7 +4037,6 @@ function actualiserStatistiques(demandes, matches) {
 
     });
 
-
     $("totalContribue").textContent = formatF(total);
     $("gainsAttendus").textContent = formatF(gains);
     $("contributionsActives").textContent = actives;
@@ -4043,7 +4050,7 @@ function actualiserStatistiques(demandes, matches) {
 }
 
 
-/* RETRAITS DE PARRAINAGE (saisis sur la page Parrainage) */
+/* RETRAITS DE PARRAINAGE */
 
 function afficherRetraitsParrainage(data) {
 
@@ -4085,14 +4092,13 @@ function afficherRetraitsParrainage(data) {
 }
 
 
-/* AVIS : PAIEMENT OBLIGATOIRE SOUS 24 H (quand une contribution est lancée ou un paiement est dû) */
+/* AVIS : PAIEMENT OBLIGATOIRE SOUS 24 H */
 
 function actualiserAvisPaiement() {
 
     const zone = $("avisPaiement");
     if (!zone) return;
 
-    /* MODIFIÉ : teste le vrai statut écrit par contributions.html */
     const contributionLancee = Object.values(demandesUtilisateur || {}).some(d =>
         d && ["en_attente_verification", "en_attente_validation", "en_attente_jumelage", "jumelage_partiel"].includes(d.statut)
     );
@@ -4121,15 +4127,13 @@ onAuthStateChanged(auth, user => {
 
     ecouteursActifs = true;
 
-
     surveillerCompte(user.uid);
 
     surveillerMessages(user.uid);
 
     surveillerGroupe(user.uid);
 
-
-    /* CONTRIBUTIONS PERSONNELLES */
+    surveillerEtatGroupe();
 
     onValue(
         ref(db, `contributionRequests/${user.uid}`),
@@ -4159,9 +4163,6 @@ onAuthStateChanged(auth, user => {
 
     );
 
-
-    /* JUMELAGES PERSONNELS */
-
     onValue(
         ref(db, `jumelages/${user.uid}`),
 
@@ -4190,9 +4191,6 @@ onAuthStateChanged(auth, user => {
 
     );
 
-
-    /* RETRAITS DE PARRAINAGE */
-
     onValue(
         ref(db, `demandesRetraitParrainage/${user.uid}`),
 
@@ -4205,9 +4203,6 @@ onAuthStateChanged(auth, user => {
         }
 
     );
-
-
-    /* ÉCOUTE GLOBALE DES CONTRIBUTIONS */
 
     onValue(
         ref(db, "contributionRequests"),
@@ -4222,9 +4217,6 @@ onAuthStateChanged(auth, user => {
 
     );
 
-
-    /* ÉCOUTE GLOBALE DES JUMELAGES */
-
     onValue(
         ref(db, "jumelages"),
 
@@ -4238,16 +4230,13 @@ onAuthStateChanged(auth, user => {
 
     );
 
-
     programmerMoteur();
-
 
     if (moteurTimer) clearInterval(moteurTimer);
 
     moteurTimer = setInterval(() => {
         programmerMoteur();
     }, 30000);
-
 
     demarrerCompteCycles();
 
@@ -4316,7 +4305,6 @@ onAuthStateChanged(auth, user => {
         }
     });
 
-    // Un glissement ne doit pas ouvrir la discussion ; un clic marque comme lu
     btn.addEventListener("click", e => {
         if (moved) {
             e.preventDefault();
