@@ -4,10 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MaTontine - Accueil</title>
-
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-
 <style>
 :root {
     --bg:#0a0a0b;
@@ -963,9 +961,102 @@ nav a span {
     font-size:12px;
     margin-bottom:2px;
 }
+
+/* Groupe : carte d'accès à la discussion */
+.groupe-card {
+    display:flex;
+    align-items:center;
+    gap:14px;
+    background:linear-gradient(135deg,#2d2414,#17130c);
+    border:1px solid #80632e;
+    border-radius:16px;
+    padding:16px;
+    text-decoration:none;
+    color:var(--text);
+}
+
+.groupe-card .groupe-icone {
+    width:44px;
+    height:44px;
+    flex-shrink:0;
+    border-radius:12px;
+    display:grid;
+    place-items:center;
+    background:#2c2314;
+    color:var(--gold);
+    font-size:18px;
+}
+
+.groupe-card strong {
+    display:block;
+    font-size:13px;
+    color:var(--gold-light);
+}
+
+.groupe-card span {
+    display:block;
+    font-size:11px;
+    color:var(--muted);
+    margin-top:3px;
+}
+
+.groupe-card > i {
+    margin-left:auto;
+    color:var(--gold);
+}
+
+/* Bouton WhatsApp flottant et déplaçable */
+#whatsappFloat {
+    position:fixed;
+    right:16px;
+    bottom:100px;
+    width:56px;
+    height:56px;
+    border-radius:50%;
+    background:#25D366;
+    color:#fff;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:30px;
+    box-shadow:0 8px 24px rgba(0,0,0,.4);
+    z-index:200;
+    touch-action:none;
+    cursor:grab;
+    user-select:none;
+    text-decoration:none;
+}
+
+#whatsappFloat.dragging {
+    cursor:grabbing;
+    opacity:.9;
+}
+
+.whatsapp-dot {
+    position:absolute;
+    top:-4px;
+    right:-4px;
+    min-width:21px;
+    height:21px;
+    padding:0 5px;
+    background:#ff2424;
+    color:#ffffff;
+    border-radius:999px;
+    font-size:11px;
+    font-weight:800;
+    line-height:1;
+    display:none;
+    justify-content:center;
+    align-items:center;
+    border:2px solid var(--bg);
+    box-shadow:0 3px 10px rgba(255,36,36,.45);
+}
+
+.whatsapp-dot.visible {
+    display:flex;
+}
 </style>
 </head>
-
 <body>
 
 <header>
@@ -1094,6 +1185,17 @@ nav a span {
         <div class="empty">Chargement...</div>
     </div>
 
+    <h3 class="section-title">Groupe</h3>
+
+    <a href="groupe.html" class="groupe-card">
+        <div class="groupe-icone"><i class="fa-solid fa-user-group"></i></div>
+        <div>
+            <strong>Discussion du groupe</strong>
+            <span>Échangez avec les membres et envoyez des photos</span>
+        </div>
+        <i class="fa-solid fa-chevron-right"></i>
+    </a>
+
     <h3 class="section-title">Assistance</h3>
 
     <div class="assistance-card">
@@ -1121,7 +1223,6 @@ nav a span {
 </div>
 
 <!-- FENÊTRE DE MESSAGERIE -->
-
 <div class="chat-modal" id="chatModal">
     <div class="chat-content">
 
@@ -1181,8 +1282,13 @@ nav a span {
     </div>
 </div>
 
-<!-- MENU DE NAVIGATION -->
+<!-- BOUTON WHATSAPP FLOTTANT (déplaçable) avec compteur rouge de messages du groupe -->
+<a id="whatsappFloat" href="groupe.html" aria-label="Groupe MaTontine">
+    <i class="fa-brands fa-whatsapp"></i>
+    <span class="whatsapp-dot" id="whatsappDot">0</span>
+</a>
 
+<!-- MENU DE NAVIGATION -->
 <nav>
     <a href="accueil.html" class="active">
         <i class="fa-solid fa-house"></i><span>Accueil</span>
@@ -1280,9 +1386,12 @@ let compteBloque = false;
 let conversationActive = "";
 let ecouteChat = null;
 let ecouteMessagesNotifications = null;
+let ecouteGroupeNotifications = null;
 
 let nombreMessagesNonLus = 0;
 let compteurMessagesPrecedent = 0;
+let messagesGroupeNonLus = 0;
+let compteurGroupePrecedent = 0;
 
 let notificationsVues = new Set();
 
@@ -1384,6 +1493,100 @@ function actualiserBadgeMessages() {
 }
 
 
+/* BADGE ROUGE SUR LE BOUTON WHATSAPP (MESSAGES DU GROUPE EN L'ABSENCE DU MEMBRE) */
+
+function cleDerniereLectureGroupe(uid) {
+    return `matontine_groupe_last_read_${uid}`;
+}
+
+function lireDerniereLectureGroupe(uid) {
+    try {
+        return Number(localStorage.getItem(cleDerniereLectureGroupe(uid)) || 0);
+    } catch (e) {
+        return 0;
+    }
+}
+
+function marquerGroupeCommeLu(uid) {
+    if (!uid) return;
+    try {
+        localStorage.setItem(cleDerniereLectureGroupe(uid), String(Date.now()));
+    } catch (e) {}
+    messagesGroupeNonLus = 0;
+    compteurGroupePrecedent = 0;
+    actualiserBadgeWhatsApp();
+}
+
+function actualiserBadgeWhatsApp() {
+    const dot = $("whatsappDot");
+    if (!dot) return;
+
+    dot.textContent =
+        messagesGroupeNonLus > 99
+            ? "99+"
+            : String(messagesGroupeNonLus);
+
+    dot.classList.toggle(
+        "visible",
+        messagesGroupeNonLus > 0
+    );
+}
+
+function surveillerGroupe(uid) {
+
+    if (ecouteGroupeNotifications) {
+        ecouteGroupeNotifications();
+        ecouteGroupeNotifications = null;
+    }
+
+    messagesGroupeNonLus = 0;
+    compteurGroupePrecedent = 0;
+    actualiserBadgeWhatsApp();
+
+    ecouteGroupeNotifications = onValue(
+        ref(db, "groupeChat"),
+
+        snapshot => {
+
+            const messages = snapshot.val() || {};
+            const derniereLecture = lireDerniereLectureGroupe(uid);
+            let nonLus = 0;
+
+            Object.values(messages || {}).forEach(msg => {
+                if (!msg) return;
+                if (msg.expediteurUid === uid) return;
+                const dateMsg = Number(msg.date || 0);
+                if (dateMsg > derniereLecture) {
+                    nonLus++;
+                }
+            });
+
+            const difference = nonLus - compteurGroupePrecedent;
+
+            messagesGroupeNonLus = nonLus;
+            actualiserBadgeWhatsApp();
+
+            if (difference > 0) {
+                afficherNotification(
+                    difference === 1
+                        ? "Nouveau message dans le groupe."
+                        : `${difference} nouveaux messages dans le groupe.`,
+                    "groupe_msg_" + nonLus + "_" + Date.now()
+                );
+            }
+
+            compteurGroupePrecedent = nonLus;
+
+        },
+
+        error => {
+            console.error("Erreur surveillance groupe :", error);
+        }
+    );
+
+}
+
+
 /* SURVEILLER LES MESSAGES REÇUS */
 
 function surveillerMessages(uid) {
@@ -1468,6 +1671,10 @@ $("btnDeconnexion").addEventListener("click", async () => {
         if (ecouteMessagesNotifications) {
             ecouteMessagesNotifications();
             ecouteMessagesNotifications = null;
+        }
+        if (ecouteGroupeNotifications) {
+            ecouteGroupeNotifications();
+            ecouteGroupeNotifications = null;
         }
         await signOut(auth);
         window.location.replace("index.html");
@@ -3919,6 +4126,8 @@ onAuthStateChanged(auth, user => {
 
     surveillerMessages(user.uid);
 
+    surveillerGroupe(user.uid);
+
 
     /* CONTRIBUTIONS PERSONNELLES */
 
@@ -4044,7 +4253,83 @@ onAuthStateChanged(auth, user => {
 
 });
 
-</script>
 
+/* BOUTON WHATSAPP FLOTTANT : déplacement au doigt, position mémorisée */
+
+(function () {
+
+    const btn = document.getElementById("whatsappFloat");
+    const CLE = "whatsappFloatPos";
+    const TAILLE = 56;
+
+    let startX, startY, origX, origY;
+    let dragging = false;
+    let moved = false;
+
+    try {
+        const p = JSON.parse(localStorage.getItem(CLE) || "null");
+        if (p) {
+            btn.style.left = p.x + "px";
+            btn.style.top = p.y + "px";
+            btn.style.right = "auto";
+            btn.style.bottom = "auto";
+        }
+    } catch (e) {}
+
+    function placer(x, y) {
+        btn.style.left = x + "px";
+        btn.style.top = y + "px";
+        btn.style.right = "auto";
+        btn.style.bottom = "auto";
+    }
+
+    btn.addEventListener("pointerdown", e => {
+        dragging = true;
+        moved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        const r = btn.getBoundingClientRect();
+        origX = r.left;
+        origY = r.top;
+        btn.setPointerCapture(e.pointerId);
+        btn.classList.add("dragging");
+    });
+
+    btn.addEventListener("pointermove", e => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
+        if (!moved) return;
+        const x = Math.min(window.innerWidth - TAILLE, Math.max(0, origX + dx));
+        const y = Math.min(window.innerHeight - TAILLE, Math.max(0, origY + dy));
+        placer(x, y);
+    });
+
+    btn.addEventListener("pointerup", e => {
+        dragging = false;
+        btn.classList.remove("dragging");
+        if (moved) {
+            e.preventDefault();
+            const r = btn.getBoundingClientRect();
+            localStorage.setItem(CLE, JSON.stringify({ x: r.left, y: r.top }));
+        }
+    });
+
+    // Un glissement ne doit pas ouvrir la discussion ; un clic marque comme lu
+    btn.addEventListener("click", e => {
+        if (moved) {
+            e.preventDefault();
+            moved = false;
+            return;
+        }
+        if (currentUserUid) {
+            marquerGroupeCommeLu(currentUserUid);
+        }
+    });
+
+})();
+
+</script>
 </body>
 </html>
