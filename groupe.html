@@ -10,7 +10,7 @@
 :root {
     --bg:#0a0a0b; --surface:#131314; --border:#2a2418;
     --gold:#e4b95d; --gold-light:#f5d98a; --muted:#8f8a7e; --text:#f4f1ea;
-    --mine:#3d3016; --other:#1a1a1c; --green:#66e4b4;
+    --mine:#3d3016; --other:#1a1a1c; --green:#66e4b4; --red:#ff6b6b;
 }
 * { box-sizing:border-box; margin:0; padding:0; font-family:Inter,sans-serif; }
 html, body { height:100%; }
@@ -35,6 +35,20 @@ header {
     margin-left:auto; font-size:10px; font-weight:800; padding:6px 11px;
     border-radius:20px; background:linear-gradient(90deg,#e4b95d,#f5d98a);
     color:#17120a; text-decoration:none; white-space:nowrap;
+}
+.bandeau-fermeture {
+    display:none;
+    align-items:center;
+    gap:8px;
+    padding:9px 16px;
+    font-size:12px;
+    font-weight:700;
+    color:#ffb0b0;
+    background:rgba(255,92,92,.14);
+    border-bottom:1px solid rgba(255,92,92,.45);
+}
+.bandeau-fermeture.visible {
+    display:flex;
 }
 #messages {
     flex:1; overflow-y:auto; padding:16px 14px;
@@ -100,6 +114,9 @@ form input[type=text] {
     flex:1; min-width:0; background:#1f1f21; border:1px solid #3a3122;
     border-radius:12px; padding:12px; color:#fff; font-size:14px;
 }
+form input[type=text]:disabled {
+    opacity:.55; background:#161618; cursor:not-allowed;
+}
 form button {
     width:46px; height:46px; border-radius:12px; border:0; flex-shrink:0;
     background:var(--gold); color:#17120a; font-size:16px; cursor:pointer;
@@ -119,6 +136,11 @@ form button:disabled { opacity:.5; cursor:not-allowed; }
     </div>
     <a href="admin-groupe.html" class="badge-admin" id="badgeAdmin" hidden>ADMIN</a>
 </header>
+
+<div id="bandeauFermeture" class="bandeau-fermeture" role="status">
+    <i class="fa-solid fa-lock"></i>
+    <span id="texteBandeauFermeture">Le groupe est fermé par le grand administrateur. L'envoi de messages est temporairement suspendu.</span>
+</div>
 
 <div id="messages"><div class="vide">Chargement...</div></div>
 
@@ -167,18 +189,60 @@ const UPLOAD_PRESET = "tontigo_support";
 const $ = id => document.getElementById(id);
 let moi = null;
 let nombreMembres = null;
+let groupeFerme = false;
 let timerArretEcriture = null;
 let dernierEtatEcriture = false;
 
+function marquerLectureLocale(uid) {
+    if (!uid) return;
+    try {
+        localStorage.setItem(`matontine_groupe_last_read_${uid}`, String(Date.now()));
+    } catch (e) {}
+}
+
 function actualiserSousTitre() {
     if (!moi) return;
-    const roleTexte = moi.admin ? "Mode administrateur" : "Discussion entre membres";
+    const etatGroupe = groupeFerme ? "Groupe fermé" : "Discussion entre membres";
+    const roleTexte = moi.admin ? "Mode administrateur" : etatGroupe;
     if (nombreMembres === null) {
         $("sousTitre").textContent = roleTexte;
         return;
     }
     const labelMembres = nombreMembres > 1 ? `${nombreMembres} membres` : `${nombreMembres} membre`;
     $("sousTitre").textContent = `${roleTexte} · ${labelMembres}`;
+}
+
+function actualiserEtatFermetureUI() {
+    const bandeau = $("bandeauFermeture");
+    const texteInput = $("texte");
+    const btnPhoto = $("btnPhoto");
+    const btnEnvoyer = $("btnEnvoyer");
+
+    const bloquePourMembre = groupeFerme && !moi?.admin;
+
+    if (bandeau) {
+        bandeau.classList.toggle("visible", groupeFerme);
+        $("texteBandeauFermeture").textContent = moi?.admin
+            ? "Le groupe est actuellement fermé aux membres (vous pouvez toujours publier depuis l'espace Grand Admin ou rouvrir ici)."
+            : "Le groupe est fermé par le grand administrateur. L'envoi de messages est suspendu.";
+    }
+
+    if (texteInput) {
+        texteInput.disabled = bloquePourMembre;
+        texteInput.placeholder = bloquePourMembre
+            ? "Groupe fermé par le grand admin..."
+            : "Écrire au groupe...";
+    }
+
+    if (btnPhoto) btnPhoto.disabled = bloquePourMembre;
+    if (btnEnvoyer) btnEnvoyer.disabled = bloquePourMembre;
+
+    if (bloquePourMembre) {
+        if (timerArretEcriture) clearTimeout(timerArretEcriture);
+        definirEtatEcriture(false);
+    }
+
+    actualiserSousTitre();
 }
 
 async function definirEtatEcriture(enCours) {
@@ -241,11 +305,25 @@ onAuthStateChanged(auth, async user => {
     moi = {
         uid: user.uid,
         nom: profil.nom || profil.fullName || "Membre",
-        admin: profil.role === "admin"
+        admin: profil.role === "admin" || profil.grandAdmin === true || profil.isAdmin === true
     };
 
+    marquerLectureLocale(user.uid);
+
     $("badgeAdmin").hidden = !moi.admin;
-    actualiserSousTitre();
+    actualiserEtatFermetureUI();
+
+    onValue(
+        ref(db, "groupeConfig"),
+        snapshot => {
+            const cfg = snapshot.val() || {};
+            groupeFerme = cfg.ferme === true;
+            actualiserEtatFermetureUI();
+        },
+        error => {
+            console.error("Erreur écoute fermeture groupe :", error);
+        }
+    );
 
     onValue(
         ref(db, "users"),
@@ -269,7 +347,10 @@ onAuthStateChanged(auth, async user => {
 
     onValue(
         ref(db, "groupeChat"),
-        snapshot => afficher(snapshot.val() || {}),
+        snapshot => {
+            marquerLectureLocale(user.uid);
+            afficher(snapshot.val() || {});
+        },
         error => {
             $("messages").innerHTML = "";
             const v = document.createElement("div");
@@ -281,7 +362,7 @@ onAuthStateChanged(auth, async user => {
 });
 
 $("texte").addEventListener("input", () => {
-    if (!moi) return;
+    if (!moi || (groupeFerme && !moi.admin)) return;
     const aDuTexte = $("texte").value.trim().length > 0;
 
     if (timerArretEcriture) clearTimeout(timerArretEcriture);
@@ -302,6 +383,7 @@ $("texte").addEventListener("blur", () => {
 });
 
 window.addEventListener("beforeunload", () => {
+    if (moi) marquerLectureLocale(moi.uid);
     definirEtatEcriture(false);
 });
 
@@ -379,7 +461,13 @@ function afficher(messages) {
     zone.scrollTop = zone.scrollHeight;
 }
 
-$("btnPhoto").onclick = () => $("fichier").click();
+$("btnPhoto").onclick = () => {
+    if (groupeFerme && !moi?.admin) {
+        alert("Le groupe est fermé par le grand administrateur.");
+        return;
+    }
+    $("fichier").click();
+};
 
 $("fichier").onchange = () => {
     const f = $("fichier").files[0];
@@ -389,6 +477,11 @@ $("fichier").onchange = () => {
 $("formulaire").addEventListener("submit", async e => {
     e.preventDefault();
     if (!moi) return;
+
+    if (groupeFerme && !moi.admin) {
+        alert("Le groupe est fermé par le grand administrateur. Vous ne pouvez pas envoyer de message pour le moment.");
+        return;
+    }
 
     const texte = $("texte").value.trim();
     const fichier = $("fichier").files[0];
@@ -445,7 +538,7 @@ $("formulaire").addEventListener("submit", async e => {
     } catch (err) {
         alert("Envoi impossible : " + err.message);
     } finally {
-        bouton.disabled = false;
+        bouton.disabled = groupeFerme && !moi.admin;
     }
 });
 </script>
