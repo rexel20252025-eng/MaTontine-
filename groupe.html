@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MaTontine - Groupe</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+:root {
+    --bg:#0a0a0b; --surface:#131314; --border:#2a2418;
+    --gold:#e4b95d; --gold-light:#f5d98a; --muted:#8f8a7e; --text:#f4f1ea;
+    --mine:#3d3016; --other:#1a1a1c; --green:#66e4b4;
+}
+* { box-sizing:border-box; margin:0; padding:0; font-family:Inter,sans-serif; }
+html, body { height:100%; }
+body {
+    background:radial-gradient(900px 500px at 50% -180px,rgba(228,185,93,.14),transparent 70%),var(--bg);
+    color:var(--text); display:flex; flex-direction:column; height:100vh;
+}
+header {
+    padding:14px 18px; display:flex; align-items:center; gap:12px;
+    border-bottom:1px solid var(--border);
+    background:rgba(10,10,11,.92); backdrop-filter:blur(14px);
+}
+.retour {
+    width:38px; height:38px; border-radius:50%; border:1px solid var(--gold);
+    background:#211b10; color:var(--gold); display:flex; align-items:center;
+    justify-content:center; text-decoration:none; flex-shrink:0;
+}
+.titre { min-width:0; }
+.titre h1 { font-size:17px; color:var(--gold-light); }
+.titre p { font-size:11px; color:var(--muted); margin-top:2px; }
+.badge-admin {
+    margin-left:auto; font-size:10px; font-weight:800; padding:6px 11px;
+    border-radius:20px; background:linear-gradient(90deg,#e4b95d,#f5d98a);
+    color:#17120a; text-decoration:none; white-space:nowrap;
+}
+#messages {
+    flex:1; overflow-y:auto; padding:16px 14px;
+    display:flex; flex-direction:column; gap:10px;
+}
+.msg {
+    max-width:82%; padding:10px 12px; border-radius:14px;
+    background:var(--other); border:1px solid var(--border);
+    font-size:14px; line-height:1.45; overflow-wrap:anywhere;
+}
+.msg.mine { align-self:flex-end; background:var(--mine); border-color:#80632e; }
+.msg.annonce { box-shadow:0 0 0 1px rgba(228,185,93,.5); }
+.msg .auteur { font-size:11px; font-weight:700; color:var(--gold); margin-bottom:4px; }
+.msg.admin .auteur::after { content:" ★"; color:var(--gold-light); }
+.tag-annonce {
+    display:inline-block; font-size:9px; font-weight:800; color:#17120a;
+    background:var(--gold); padding:2px 7px; border-radius:10px; margin-bottom:6px;
+}
+.citation {
+    border-left:3px solid var(--gold); background:rgba(228,185,93,.08);
+    padding:6px 8px; border-radius:8px; font-size:12px; color:#d9cdb0; margin-bottom:6px;
+}
+.citation strong { display:block; font-size:11px; color:var(--gold); }
+.msg img {
+    display:block; max-width:100%; max-height:280px; border-radius:10px;
+    margin-top:6px; border:1px solid #80632e;
+}
+.msg time { display:block; font-size:10px; color:#aaa; margin-top:6px; }
+.vide { color:var(--muted); text-align:center; margin:auto; font-size:13px; }
+#indicateurEcriture {
+    min-height:22px;
+    padding:4px 14px;
+    font-size:12px;
+    font-weight:600;
+    color:var(--green);
+    background:rgba(19,19,20,.85);
+    display:none;
+    align-items:center;
+    gap:6px;
+}
+#indicateurEcriture.actif {
+    display:flex;
+}
+.points-ecriture {
+    display:inline-flex;
+    gap:2px;
+}
+.points-ecriture span {
+    animation:clignoter 1.2s infinite;
+}
+.points-ecriture span:nth-child(2) { animation-delay:.2s; }
+.points-ecriture span:nth-child(3) { animation-delay:.4s; }
+@keyframes clignoter {
+    0%, 80%, 100% { opacity:.25; }
+    40% { opacity:1; }
+}
+#apercu { font-size:11px; color:var(--gold-light); padding:6px 14px; background:var(--surface); }
+form {
+    display:flex; gap:8px; padding:12px; align-items:center;
+    border-top:1px solid var(--border); background:var(--surface);
+}
+form input[type=text] {
+    flex:1; min-width:0; background:#1f1f21; border:1px solid #3a3122;
+    border-radius:12px; padding:12px; color:#fff; font-size:14px;
+}
+form button {
+    width:46px; height:46px; border-radius:12px; border:0; flex-shrink:0;
+    background:var(--gold); color:#17120a; font-size:16px; cursor:pointer;
+}
+form button.secondaire { background:#211b10; color:var(--gold); border:1px solid var(--gold); }
+form button:disabled { opacity:.5; cursor:not-allowed; }
+#fichier { display:none; }
+</style>
+</head>
+<body>
+
+<header>
+    <a href="accueil.html" class="retour" aria-label="Retour"><i class="fa-solid fa-arrow-left"></i></a>
+    <div class="titre">
+        <h1>Groupe MaTontine</h1>
+        <p id="sousTitre">Chargement...</p>
+    </div>
+    <a href="admin-groupe.html" class="badge-admin" id="badgeAdmin" hidden>ADMIN</a>
+</header>
+
+<div id="messages"><div class="vide">Chargement...</div></div>
+
+<div id="indicateurEcriture" aria-live="polite">
+    <i class="fa-solid fa-pen"></i>
+    <span id="texteEcriture"></span>
+    <span class="points-ecriture" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+</div>
+
+<div id="apercu"></div>
+
+<form id="formulaire">
+    <input type="file" id="fichier" accept="image/jpeg,image/png,image/webp">
+    <button type="button" class="secondaire" id="btnPhoto" aria-label="Ajouter une photo">
+        <i class="fa-solid fa-camera"></i>
+    </button>
+    <input type="text" id="texte" maxlength="1000" placeholder="Écrire au groupe...">
+    <button type="submit" id="btnEnvoyer" aria-label="Envoyer">
+        <i class="fa-solid fa-paper-plane"></i>
+    </button>
+</form>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
+import { getDatabase, ref, get, push, set, remove, onValue } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-database.js";
+
+/* Même firebaseConfig que accueil.html */
+const firebaseConfig = {
+    apiKey: "AIzaSyC6dju32G1ILcNaeB4kZc2VltTpJmVIS20",
+    authDomain: "matontine-beefb.firebaseapp.com",
+    databaseURL: "https://matontine-beefb-default-rtdb.firebaseio.com",
+    projectId: "matontine-beefb",
+    storageBucket: "matontine-beefb.firebasestorage.app",
+    messagingSenderId: "642250537489",
+    appId: "1:642250537489:web:562ebb2e83d1f51c7c4fb0"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+const CLOUD_NAME = "zlpdwpfe";
+const UPLOAD_PRESET = "tontigo_support";
+
+const $ = id => document.getElementById(id);
+let moi = null;
+let nombreMembres = null;
+let timerArretEcriture = null;
+let dernierEtatEcriture = false;
+
+function actualiserSousTitre() {
+    if (!moi) return;
+    const roleTexte = moi.admin ? "Mode administrateur" : "Discussion entre membres";
+    if (nombreMembres === null) {
+        $("sousTitre").textContent = roleTexte;
+        return;
+    }
+    const labelMembres = nombreMembres > 1 ? `${nombreMembres} membres` : `${nombreMembres} membre`;
+    $("sousTitre").textContent = `${roleTexte} · ${labelMembres}`;
+}
+
+async function definirEtatEcriture(enCours) {
+    if (!moi) return;
+    if (enCours === dernierEtatEcriture) return;
+    dernierEtatEcriture = enCours;
+
+    const typingRef = ref(db, `groupeTyping/${moi.uid}`);
+    try {
+        if (enCours) {
+            await set(typingRef, {
+                nom: moi.nom,
+                date: Date.now()
+            });
+        } else {
+            await remove(typingRef);
+        }
+    } catch (err) {
+        console.error("Erreur statut écriture :", err);
+    }
+}
+
+function afficherQuiEcrit(donnees) {
+    const zone = $("indicateurEcriture");
+    const texteZone = $("texteEcriture");
+    if (!zone || !texteZone) return;
+
+    const maintenant = Date.now();
+    const actifs = Object.entries(donnees || {})
+        .filter(([uid, info]) => {
+            if (!info || uid === moi?.uid) return false;
+            return (maintenant - Number(info.date || 0)) < 5000;
+        })
+        .map(([, info]) => info.nom || "Un membre");
+
+    if (!actifs.length) {
+        zone.classList.remove("actif");
+        texteZone.textContent = "";
+        return;
+    }
+
+    if (actifs.length === 1) {
+        texteZone.textContent = `${actifs[0]} écrit`;
+    } else if (actifs.length === 2) {
+        texteZone.textContent = `${actifs[0]} et ${actifs[1]} écrivent`;
+    } else {
+        texteZone.textContent = `${actifs[0]}, ${actifs[1]} et d'autres écrivent`;
+    }
+
+    zone.classList.add("actif");
+}
+
+onAuthStateChanged(auth, async user => {
+    if (!user) {
+        window.location.replace("index.html");
+        return;
+    }
+
+    const profil = (await get(ref(db, `users/${user.uid}`))).val() || {};
+    moi = {
+        uid: user.uid,
+        nom: profil.nom || profil.fullName || "Membre",
+        admin: profil.role === "admin"
+    };
+
+    $("badgeAdmin").hidden = !moi.admin;
+    actualiserSousTitre();
+
+    onValue(
+        ref(db, "users"),
+        snapshot => {
+            const users = snapshot.val() || {};
+            nombreMembres = Object.values(users).filter(u => u && typeof u === "object").length;
+            actualiserSousTitre();
+        },
+        error => {
+            console.error("Erreur comptage membres :", error);
+        }
+    );
+
+    onValue(
+        ref(db, "groupeTyping"),
+        snapshot => afficherQuiEcrit(snapshot.val() || {}),
+        error => {
+            console.error("Erreur écoute écriture :", error);
+        }
+    );
+
+    onValue(
+        ref(db, "groupeChat"),
+        snapshot => afficher(snapshot.val() || {}),
+        error => {
+            $("messages").innerHTML = "";
+            const v = document.createElement("div");
+            v.className = "vide";
+            v.textContent = "Accès refusé : " + error.message;
+            $("messages").appendChild(v);
+        }
+    );
+});
+
+$("texte").addEventListener("input", () => {
+    if (!moi) return;
+    const aDuTexte = $("texte").value.trim().length > 0;
+
+    if (timerArretEcriture) clearTimeout(timerArretEcriture);
+
+    if (aDuTexte) {
+        definirEtatEcriture(true);
+        timerArretEcriture = setTimeout(() => {
+            definirEtatEcriture(false);
+        }, 2500);
+    } else {
+        definirEtatEcriture(false);
+    }
+});
+
+$("texte").addEventListener("blur", () => {
+    if (timerArretEcriture) clearTimeout(timerArretEcriture);
+    definirEtatEcriture(false);
+});
+
+window.addEventListener("beforeunload", () => {
+    definirEtatEcriture(false);
+});
+
+function afficher(messages) {
+    const zone = $("messages");
+    const entrees = Object.entries(messages)
+        .sort((a, b) => Number(a[1].date || 0) - Number(b[1].date || 0));
+
+    zone.innerHTML = "";
+
+    if (!entrees.length) {
+        const v = document.createElement("div");
+        v.className = "vide";
+        v.textContent = "Aucun message. Lancez la discussion !";
+        zone.appendChild(v);
+        return;
+    }
+
+    for (const [id, m] of entrees) {
+        const bulle = document.createElement("div");
+        bulle.className = "msg"
+            + (m.expediteurUid === moi.uid ? " mine" : "")
+            + (m.admin ? " admin" : "")
+            + (m.annonce ? " annonce" : "");
+
+        if (m.annonce) {
+            const tag = document.createElement("span");
+            tag.className = "tag-annonce";
+            tag.textContent = "ANNONCE";
+            bulle.appendChild(tag);
+        }
+
+        const auteur = document.createElement("div");
+        auteur.className = "auteur";
+        auteur.textContent = m.expediteurNom || "Membre";
+        bulle.appendChild(auteur);
+
+        if (m.reponseA) {
+            const cite = document.createElement("div");
+            cite.className = "citation";
+            const nom = document.createElement("strong");
+            nom.textContent = m.reponseA.nom || "Membre";
+            const extrait = document.createElement("span");
+            extrait.textContent = m.reponseA.extrait || "";
+            cite.append(nom, extrait);
+            bulle.appendChild(cite);
+        }
+
+        if (m.texte) {
+            const p = document.createElement("div");
+            p.textContent = m.texte;
+            bulle.appendChild(p);
+        }
+
+        if (m.imageUrl) {
+            const lien = document.createElement("a");
+            lien.href = m.imageUrl;
+            lien.target = "_blank";
+            lien.rel = "noopener noreferrer";
+            const img = document.createElement("img");
+            img.src = m.imageUrl;
+            img.alt = "Photo";
+            img.loading = "lazy";
+            lien.appendChild(img);
+            bulle.appendChild(lien);
+        }
+
+        const date = document.createElement("time");
+        date.textContent = new Date(Number(m.date || Date.now())).toLocaleString("fr-FR");
+        bulle.appendChild(date);
+
+        zone.appendChild(bulle);
+    }
+
+    zone.scrollTop = zone.scrollHeight;
+}
+
+$("btnPhoto").onclick = () => $("fichier").click();
+
+$("fichier").onchange = () => {
+    const f = $("fichier").files[0];
+    $("apercu").textContent = f ? "Photo : " + f.name : "";
+};
+
+$("formulaire").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!moi) return;
+
+    const texte = $("texte").value.trim();
+    const fichier = $("fichier").files[0];
+
+    if (!texte && !fichier) return;
+
+    if (fichier) {
+        if (!["image/jpeg", "image/png", "image/webp"].includes(fichier.type)) {
+            alert("Formats autorisés : JPG, PNG, WEBP.");
+            return;
+        }
+        if (fichier.size > 5 * 1024 * 1024) {
+            alert("La photo ne doit pas dépasser 5 Mo.");
+            return;
+        }
+    }
+
+    const bouton = $("btnEnvoyer");
+    bouton.disabled = true;
+
+    try {
+        let imageUrl = "";
+
+        if (fichier) {
+            $("apercu").textContent = "Envoi de la photo en cours...";
+            const fd = new FormData();
+            fd.append("file", fichier);
+            fd.append("upload_preset", UPLOAD_PRESET);
+
+            const reponse = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {
+                method: "POST",
+                body: fd
+            });
+            const json = await reponse.json();
+            if (!reponse.ok) throw new Error(json.error?.message || "Échec de l'envoi de la photo.");
+            imageUrl = json.secure_url;
+        }
+
+        await set(push(ref(db, "groupeChat")), {
+            texte,
+            imageUrl,
+            expediteurUid: moi.uid,
+            expediteurNom: moi.nom,
+            admin: moi.admin,
+            date: Date.now()
+        });
+
+        $("texte").value = "";
+        $("fichier").value = "";
+        $("apercu").textContent = "";
+        if (timerArretEcriture) clearTimeout(timerArretEcriture);
+        await definirEtatEcriture(false);
+
+    } catch (err) {
+        alert("Envoi impossible : " + err.message);
+    } finally {
+        bouton.disabled = false;
+    }
+});
+</script>
+</body>
+</html>
