@@ -4,125 +4,248 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MaTontine - Groupe</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <style>
 :root {
-    --bg:#0a0a0b; --surface:#131314; --border:#2a2418;
-    --gold:#e4b95d; --gold-light:#f5d98a; --muted:#8f8a7e; --text:#f4f1ea;
-    --mine:#3d3016; --other:#1a1a1c; --green:#66e4b4; --red:#ff6b6b;
+    --bg:#09090b;
+    --surface:#121215;
+    --surface-2:#19191e;
+    --border:#2d2517;
+    --gold:#e4b95d;
+    --gold-light:#f7df9c;
+    --gold-glow:rgba(228,185,93,.22);
+    --muted:#969083;
+    --text:#f5f2eb;
+    --mine:#332610;
+    --other:#17171b;
+    --green:#5ce1b0;
+    --red:#ff6b6b;
 }
 * { box-sizing:border-box; margin:0; padding:0; font-family:Inter,sans-serif; }
 html, body { height:100%; }
 body {
-    background:radial-gradient(900px 500px at 50% -180px,rgba(228,185,93,.14),transparent 70%),var(--bg);
-    color:var(--text); display:flex; flex-direction:column; height:100vh;
+    background:
+        radial-gradient(950px 460px at 50% -160px, rgba(228,185,93,.18), transparent 70%),
+        radial-gradient(600px 380px at 90% 100%, rgba(102,228,180,.05), transparent 70%),
+        var(--bg);
+    color:var(--text);
+    display:flex;
+    flex-direction:column;
+    height:100vh;
 }
 header {
-    padding:14px 18px; display:flex; align-items:center; gap:12px;
+    padding:13px 16px;
+    display:flex;
+    align-items:center;
+    gap:12px;
     border-bottom:1px solid var(--border);
-    background:rgba(10,10,11,.92); backdrop-filter:blur(14px);
+    background:rgba(12,12,15,.88);
+    backdrop-filter:blur(16px);
+    box-shadow:0 8px 24px rgba(0,0,0,.35);
+    z-index:5;
 }
 .retour {
-    width:38px; height:38px; border-radius:50%; border:1px solid var(--gold);
-    background:#211b10; color:var(--gold); display:flex; align-items:center;
-    justify-content:center; text-decoration:none; flex-shrink:0;
+    width:40px; height:40px; border-radius:13px;
+    border:1px solid rgba(228,185,93,.45);
+    background:linear-gradient(145deg,#241c0f,#15130e);
+    color:var(--gold);
+    display:flex; align-items:center; justify-content:center;
+    text-decoration:none; flex-shrink:0;
+    transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease;
 }
-.titre { min-width:0; }
-.titre h1 { font-size:17px; color:var(--gold-light); }
-.titre p { font-size:11px; color:var(--muted); margin-top:2px; }
+.retour:hover {
+    transform:translateX(-2px);
+    border-color:var(--gold-light);
+    box-shadow:0 0 14px var(--gold-glow);
+}
+.titre { min-width:0; flex:1; }
+.titre h1 {
+    font-size:17px; font-weight:800; letter-spacing:-0.01em;
+    background:linear-gradient(90deg,#fff3cf,var(--gold-light),var(--gold));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.titre p {
+    font-size:11.5px; color:var(--muted); margin-top:2px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.actions-header { display:flex; align-items:center; gap:8px; }
+.badge-role {
+    font-size:10px; font-weight:800; padding:6px 11px;
+    border-radius:999px; text-decoration:none; white-space:nowrap;
+    letter-spacing:.04em; display:inline-flex; align-items:center; gap:5px;
+    transition:transform .15s ease, opacity .15s ease;
+}
+.badge-role:hover { transform:translateY(-1px); opacity:.95; }
 .badge-admin {
-    margin-left:auto; font-size:10px; font-weight:800; padding:6px 11px;
-    border-radius:20px; background:linear-gradient(90deg,#e4b95d,#f5d98a);
-    color:#17120a; text-decoration:none; white-space:nowrap;
+    background:linear-gradient(135deg,#f5d98a,#d6a33e);
+    color:#17120a;
+    box-shadow:0 4px 14px rgba(228,185,93,.28);
 }
+.badge-sous-admin {
+    background:rgba(228,185,93,.14);
+    color:var(--gold-light);
+    border:1px solid rgba(228,185,93,.45);
+}
+
 .bandeau-fermeture {
-    display:none;
-    align-items:center;
-    gap:8px;
-    padding:9px 16px;
-    font-size:12px;
-    font-weight:700;
-    color:#ffb0b0;
-    background:rgba(255,92,92,.14);
-    border-bottom:1px solid rgba(255,92,92,.45);
+    display:none; align-items:center; gap:9px;
+    padding:10px 16px; font-size:12px; font-weight:600;
+    color:#ffc2c2;
+    background:linear-gradient(90deg,rgba(255,92,92,.18),rgba(255,92,92,.08));
+    border-bottom:1px solid rgba(255,92,92,.4);
 }
-.bandeau-fermeture.visible {
-    display:flex;
-}
+.bandeau-fermeture.visible { display:flex; }
+
 #messages {
-    flex:1; overflow-y:auto; padding:16px 14px;
-    display:flex; flex-direction:column; gap:10px;
+    flex:1; overflow-y:auto; padding:18px 14px;
+    display:flex; flex-direction:column; gap:12px;
+    scroll-behavior:smooth;
 }
+#messages::-webkit-scrollbar { width:6px; }
+#messages::-webkit-scrollbar-thumb { background:#2b261d; border-radius:999px; }
+
 .msg {
-    max-width:82%; padding:10px 12px; border-radius:14px;
-    background:var(--other); border:1px solid var(--border);
-    font-size:14px; line-height:1.45; overflow-wrap:anywhere;
+    max-width:83%; padding:11px 14px; border-radius:16px;
+    background:var(--other);
+    border:1px solid rgba(255,255,255,.06);
+    font-size:14px; line-height:1.48; overflow-wrap:anywhere;
+    box-shadow:0 6px 18px rgba(0,0,0,.28);
+    animation:apparition .18s ease-out;
 }
-.msg.mine { align-self:flex-end; background:var(--mine); border-color:#80632e; }
-.msg.annonce { box-shadow:0 0 0 1px rgba(228,185,93,.5); }
-.msg .auteur { font-size:11px; font-weight:700; color:var(--gold); margin-bottom:4px; }
-.msg.admin .auteur::after { content:" ★"; color:var(--gold-light); }
+@keyframes apparition {
+    from { opacity:0; transform:translateY(6px); }
+    to { opacity:1; transform:translateY(0); }
+}
+.msg.mine {
+    align-self:flex-end;
+    background:linear-gradient(155deg,#3b2d14,#291f0e);
+    border-color:rgba(228,185,93,.42);
+    border-bottom-right-radius:5px;
+}
+.msg:not(.mine) {
+    align-self:flex-start;
+    border-bottom-left-radius:5px;
+}
+.msg.annonce {
+    background:linear-gradient(145deg,#251d0d,#171511);
+    border:1px solid rgba(228,185,93,.72);
+    box-shadow:0 0 0 1px rgba(228,185,93,.22), 0 10px 24px rgba(228,185,93,.1);
+}
+.msg .entete-msg {
+    display:flex; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap;
+}
+.msg .auteur {
+    font-size:12px; font-weight:700; letter-spacing:.01em;
+    color:var(--auteur-couleur, var(--gold));
+}
+.pill-grade {
+    font-size:9px; font-weight:800; padding:2px 6px; border-radius:999px;
+    text-transform:uppercase; letter-spacing:.04em;
+}
+.pill-admin {
+    background:rgba(245,217,138,.2); color:var(--gold-light);
+    border:1px solid rgba(245,217,138,.45);
+}
+.pill-sous-admin {
+    background:rgba(92,225,176,.14); color:var(--green);
+    border:1px solid rgba(92,225,176,.35);
+}
 .tag-annonce {
-    display:inline-block; font-size:9px; font-weight:800; color:#17120a;
-    background:var(--gold); padding:2px 7px; border-radius:10px; margin-bottom:6px;
+    display:inline-flex; align-items:center; gap:4px;
+    font-size:9.5px; font-weight:800; color:#17120a;
+    background:linear-gradient(90deg,var(--gold),var(--gold-light));
+    padding:2px 8px; border-radius:999px; margin-bottom:6px;
 }
 .citation {
-    border-left:3px solid var(--gold); background:rgba(228,185,93,.08);
-    padding:6px 8px; border-radius:8px; font-size:12px; color:#d9cdb0; margin-bottom:6px;
+    border-left:3px solid var(--gold);
+    background:rgba(228,185,93,.08);
+    padding:6px 9px; border-radius:8px;
+    font-size:12px; color:#dfd4ba; margin-bottom:7px;
 }
-.citation strong { display:block; font-size:11px; color:var(--gold); }
+.citation strong { display:block; font-size:11px; color:var(--gold-light); margin-bottom:2px; }
 .msg img {
-    display:block; max-width:100%; max-height:280px; border-radius:10px;
-    margin-top:6px; border:1px solid #80632e;
+    display:block; max-width:100%; max-height:290px; border-radius:12px;
+    margin-top:8px; border:1px solid rgba(228,185,93,.35);
+    transition:transform .2s ease;
 }
-.msg time { display:block; font-size:10px; color:#aaa; margin-top:6px; }
-.vide { color:var(--muted); text-align:center; margin:auto; font-size:13px; }
+.msg img:hover { transform:scale(1.01); }
+.msg time {
+    display:block; font-size:10px; color:#9e998e;
+    margin-top:7px; text-align:right;
+}
+.vide {
+    color:var(--muted); text-align:center; margin:auto;
+    font-size:13.5px; padding:24px;
+    background:rgba(255,255,255,.02);
+    border:1px dashed rgba(228,185,93,.22);
+    border-radius:16px;
+}
+
 #indicateurEcriture {
-    min-height:22px;
-    padding:4px 14px;
-    font-size:12px;
-    font-weight:600;
-    color:var(--green);
-    background:rgba(19,19,20,.85);
-    display:none;
-    align-items:center;
-    gap:6px;
+    min-height:24px; padding:5px 16px;
+    font-size:12px; font-weight:600; color:var(--green);
+    background:rgba(18,18,21,.92);
+    border-top:1px solid rgba(255,255,255,.04);
+    display:none; align-items:center; gap:7px;
 }
-#indicateurEcriture.actif {
-    display:flex;
-}
-.points-ecriture {
-    display:inline-flex;
-    gap:2px;
-}
-.points-ecriture span {
-    animation:clignoter 1.2s infinite;
-}
+#indicateurEcriture.actif { display:flex; }
+.points-ecriture { display:inline-flex; gap:2px; }
+.points-ecriture span { animation:clignoter 1.2s infinite; }
 .points-ecriture span:nth-child(2) { animation-delay:.2s; }
 .points-ecriture span:nth-child(3) { animation-delay:.4s; }
 @keyframes clignoter {
     0%, 80%, 100% { opacity:.25; }
     40% { opacity:1; }
 }
-#apercu { font-size:11px; color:var(--gold-light); padding:6px 14px; background:var(--surface); }
+
+#apercu {
+    display:none; align-items:center; justify-content:space-between; gap:10px;
+    font-size:12px; color:var(--gold-light);
+    padding:7px 14px; background:#171511;
+    border-top:1px solid rgba(228,185,93,.22);
+}
+#apercu.visible { display:flex; }
+.btn-annuler-photo {
+    background:rgba(255,107,107,.14); color:#ff9d9d;
+    border:1px solid rgba(255,107,107,.35);
+    border-radius:8px; padding:3px 8px; font-size:11px; cursor:pointer;
+}
+
 form {
-    display:flex; gap:8px; padding:12px; align-items:center;
-    border-top:1px solid var(--border); background:var(--surface);
+    display:flex; gap:9px; padding:12px 14px; align-items:center;
+    border-top:1px solid var(--border);
+    background:rgba(18,18,21,.96); backdrop-filter:blur(12px);
 }
 form input[type=text] {
-    flex:1; min-width:0; background:#1f1f21; border:1px solid #3a3122;
-    border-radius:12px; padding:12px; color:#fff; font-size:14px;
+    flex:1; min-width:0;
+    background:var(--surface-2);
+    border:1px solid #382f1f;
+    border-radius:13px; padding:12px 14px;
+    color:#fff; font-size:14px; outline:none;
+    transition:border-color .15s ease, box-shadow .15s ease;
+}
+form input[type=text]:focus {
+    border-color:var(--gold);
+    box-shadow:0 0 0 3px rgba(228,185,93,.14);
 }
 form input[type=text]:disabled {
-    opacity:.55; background:#161618; cursor:not-allowed;
+    opacity:.55; background:#141417; cursor:not-allowed;
 }
 form button {
-    width:46px; height:46px; border-radius:12px; border:0; flex-shrink:0;
-    background:var(--gold); color:#17120a; font-size:16px; cursor:pointer;
+    width:46px; height:46px; border-radius:13px; border:0; flex-shrink:0;
+    background:linear-gradient(135deg,#f5d98a,#d6a33e);
+    color:#17120a; font-size:16px; cursor:pointer;
+    box-shadow:0 4px 14px rgba(228,185,93,.22);
+    transition:transform .12s ease, opacity .15s ease;
 }
-form button.secondaire { background:#211b10; color:var(--gold); border:1px solid var(--gold); }
-form button:disabled { opacity:.5; cursor:not-allowed; }
+form button:hover:not(:disabled) { transform:translateY(-1px); }
+form button:active:not(:disabled) { transform:scale(.97); }
+form button.secondaire {
+    background:#211b10; color:var(--gold);
+    border:1px solid rgba(228,185,93,.55); box-shadow:none;
+}
+form button:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
 #fichier { display:none; }
 </style>
 </head>
@@ -134,7 +257,14 @@ form button:disabled { opacity:.5; cursor:not-allowed; }
         <h1>Groupe MaTontine</h1>
         <p id="sousTitre">Chargement...</p>
     </div>
-    <a href="admin-groupe.html" class="badge-admin" id="badgeAdmin" hidden>ADMIN</a>
+    <div class="actions-header">
+        <a href="sous-admin.html" class="badge-role badge-sous-admin" id="badgeSousAdmin" hidden>
+            <i class="fa-solid fa-shield-halved"></i> SOUS-ADMIN
+        </a>
+        <a href="admin-groupe.html" class="badge-role badge-admin" id="badgeAdmin" hidden>
+            <i class="fa-solid fa-crown"></i> ADMIN
+        </a>
+    </div>
 </header>
 
 <div id="bandeauFermeture" class="bandeau-fermeture" role="status">
@@ -142,7 +272,7 @@ form button:disabled { opacity:.5; cursor:not-allowed; }
     <span id="texteBandeauFermeture">Le groupe est fermé par le grand administrateur. L'envoi de messages est temporairement suspendu.</span>
 </div>
 
-<div id="messages"><div class="vide">Chargement...</div></div>
+<div id="messages"><div class="vide">Chargement des discussions...</div></div>
 
 <div id="indicateurEcriture" aria-live="polite">
     <i class="fa-solid fa-pen"></i>
@@ -150,7 +280,10 @@ form button:disabled { opacity:.5; cursor:not-allowed; }
     <span class="points-ecriture" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
 </div>
 
-<div id="apercu"></div>
+<div id="apercu">
+    <span id="texteApercu"></span>
+    <button type="button" class="btn-annuler-photo" id="btnAnnulerPhoto">Retirer</button>
+</div>
 
 <form id="formulaire">
     <input type="file" id="fichier" accept="image/jpeg,image/png,image/webp">
@@ -168,7 +301,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebas
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
 import { getDatabase, ref, get, push, set, remove, onValue } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-database.js";
 
-/* Même firebaseConfig que accueil.html */
 const firebaseConfig = {
     apiKey: "AIzaSyC6dju32G1ILcNaeB4kZc2VltTpJmVIS20",
     authDomain: "matontine-beefb.firebaseapp.com",
@@ -185,6 +317,30 @@ const db = getDatabase(app);
 
 const CLOUD_NAME = "zlpdwpfe";
 const UPLOAD_PRESET = "tontigo_support";
+
+/* Palette vive et lisible sur fond sombre */
+const PALETTE_NOMS = [
+    "#66e4b4", // menthe
+    "#7cc4ff", // bleu ciel
+    "#ff9e7d", // corail
+    "#d49bff", // lilas
+    "#ffd166", // ambre doré
+    "#6be3e8", // cyan
+    "#ff85b3", // rose vif
+    "#a8e063", // vert citron doux
+    "#f7a072", // pêche
+    "#b8b5ff"  // periwinkle
+];
+
+function couleurPourUtilisateur(cle) {
+    const str = String(cle || "membre");
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+        hash = str.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    const index = Math.abs(hash) % PALETTE_NOMS.length;
+    return PALETTE_NOMS[index];
+}
 
 const $ = id => document.getElementById(id);
 let moi = null;
@@ -203,7 +359,10 @@ function marquerLectureLocale(uid) {
 function actualiserSousTitre() {
     if (!moi) return;
     const etatGroupe = groupeFerme ? "Groupe fermé" : "Discussion entre membres";
-    const roleTexte = moi.admin ? "Mode administrateur" : etatGroupe;
+    let roleTexte = etatGroupe;
+    if (moi.admin) roleTexte = "Grand administrateur";
+    else if (moi.sousAdmin) roleTexte = "Sous-administrateur";
+
     if (nombreMembres === null) {
         $("sousTitre").textContent = roleTexte;
         return;
@@ -218,19 +377,20 @@ function actualiserEtatFermetureUI() {
     const btnPhoto = $("btnPhoto");
     const btnEnvoyer = $("btnEnvoyer");
 
-    const bloquePourMembre = groupeFerme && !moi?.admin;
+    const peutPosterMalgreFermeture = Boolean(moi?.admin || moi?.sousAdmin);
+    const bloquePourMembre = groupeFerme && !peutPosterMalgreFermeture;
 
     if (bandeau) {
         bandeau.classList.toggle("visible", groupeFerme);
-        $("texteBandeauFermeture").textContent = moi?.admin
-            ? "Le groupe est actuellement fermé aux membres (vous pouvez toujours publier depuis l'espace Grand Admin ou rouvrir ici)."
-            : "Le groupe est fermé par le grand administrateur. L'envoi de messages est suspendu.";
+        $("texteBandeauFermeture").textContent = peutPosterMalgreFermeture
+            ? "Le groupe est fermé aux membres simples (vous pouvez toujours publier et modérer depuis votre espace)."
+            : "Le groupe est fermé par l'administration. L'envoi de messages est suspendu.";
     }
 
     if (texteInput) {
         texteInput.disabled = bloquePourMembre;
         texteInput.placeholder = bloquePourMembre
-            ? "Groupe fermé par le grand admin..."
+            ? "Groupe fermé par l'administration..."
             : "Écrire au groupe...";
     }
 
@@ -253,10 +413,7 @@ async function definirEtatEcriture(enCours) {
     const typingRef = ref(db, `groupeTyping/${moi.uid}`);
     try {
         if (enCours) {
-            await set(typingRef, {
-                nom: moi.nom,
-                date: Date.now()
-            });
+            await set(typingRef, { nom: moi.nom, date: Date.now() });
         } else {
             await remove(typingRef);
         }
@@ -284,13 +441,9 @@ function afficherQuiEcrit(donnees) {
         return;
     }
 
-    if (actifs.length === 1) {
-        texteZone.textContent = `${actifs[0]} écrit`;
-    } else if (actifs.length === 2) {
-        texteZone.textContent = `${actifs[0]} et ${actifs[1]} écrivent`;
-    } else {
-        texteZone.textContent = `${actifs[0]}, ${actifs[1]} et d'autres écrivent`;
-    }
+    if (actifs.length === 1) texteZone.textContent = `${actifs[0]} écrit`;
+    else if (actifs.length === 2) texteZone.textContent = `${actifs[0]} et ${actifs[1]} écrivent`;
+    else texteZone.textContent = `${actifs[0]}, ${actifs[1]} et d'autres écrivent`;
 
     zone.classList.add("actif");
 }
@@ -302,48 +455,40 @@ onAuthStateChanged(auth, async user => {
     }
 
     const profil = (await get(ref(db, `users/${user.uid}`))).val() || {};
+    const estAdmin = profil.role === "admin" || profil.grandAdmin === true || profil.isAdmin === true;
+    const estSousAdmin = !estAdmin && (
+        profil.role === "sousAdmin" ||
+        profil.role === "sous-admin" ||
+        profil.sousAdmin === true ||
+        profil.isSousAdmin === true
+    );
+
     moi = {
         uid: user.uid,
         nom: profil.nom || profil.fullName || "Membre",
-        admin: profil.role === "admin" || profil.grandAdmin === true || profil.isAdmin === true
+        admin: estAdmin,
+        sousAdmin: estSousAdmin
     };
 
     marquerLectureLocale(user.uid);
 
     $("badgeAdmin").hidden = !moi.admin;
+    $("badgeSousAdmin").hidden = !(moi.sousAdmin || moi.admin);
     actualiserEtatFermetureUI();
 
-    onValue(
-        ref(db, "groupeConfig"),
-        snapshot => {
-            const cfg = snapshot.val() || {};
-            groupeFerme = cfg.ferme === true;
-            actualiserEtatFermetureUI();
-        },
-        error => {
-            console.error("Erreur écoute fermeture groupe :", error);
-        }
-    );
+    onValue(ref(db, "groupeConfig"), snapshot => {
+        const cfg = snapshot.val() || {};
+        groupeFerme = cfg.ferme === true;
+        actualiserEtatFermetureUI();
+    });
 
-    onValue(
-        ref(db, "users"),
-        snapshot => {
-            const users = snapshot.val() || {};
-            nombreMembres = Object.values(users).filter(u => u && typeof u === "object").length;
-            actualiserSousTitre();
-        },
-        error => {
-            console.error("Erreur comptage membres :", error);
-        }
-    );
+    onValue(ref(db, "users"), snapshot => {
+        const users = snapshot.val() || {};
+        nombreMembres = Object.values(users).filter(u => u && typeof u === "object").length;
+        actualiserSousTitre();
+    });
 
-    onValue(
-        ref(db, "groupeTyping"),
-        snapshot => afficherQuiEcrit(snapshot.val() || {}),
-        error => {
-            console.error("Erreur écoute écriture :", error);
-        }
-    );
+    onValue(ref(db, "groupeTyping"), snapshot => afficherQuiEcrit(snapshot.val() || {}));
 
     onValue(
         ref(db, "groupeChat"),
@@ -362,16 +507,14 @@ onAuthStateChanged(auth, async user => {
 });
 
 $("texte").addEventListener("input", () => {
-    if (!moi || (groupeFerme && !moi.admin)) return;
+    if (!moi || (groupeFerme && !moi.admin && !moi.sousAdmin)) return;
     const aDuTexte = $("texte").value.trim().length > 0;
 
     if (timerArretEcriture) clearTimeout(timerArretEcriture);
 
     if (aDuTexte) {
         definirEtatEcriture(true);
-        timerArretEcriture = setTimeout(() => {
-            definirEtatEcriture(false);
-        }, 2500);
+        timerArretEcriture = setTimeout(() => definirEtatEcriture(false), 2500);
     } else {
         definirEtatEcriture(false);
     }
@@ -397,29 +540,49 @@ function afficher(messages) {
     if (!entrees.length) {
         const v = document.createElement("div");
         v.className = "vide";
-        v.textContent = "Aucun message. Lancez la discussion !";
+        v.textContent = "Aucun message pour le moment. Lancez la discussion !";
         zone.appendChild(v);
         return;
     }
 
     for (const [id, m] of entrees) {
+        const estMoi = m.expediteurUid === moi.uid;
         const bulle = document.createElement("div");
         bulle.className = "msg"
-            + (m.expediteurUid === moi.uid ? " mine" : "")
+            + (estMoi ? " mine" : "")
             + (m.admin ? " admin" : "")
             + (m.annonce ? " annonce" : "");
 
         if (m.annonce) {
             const tag = document.createElement("span");
             tag.className = "tag-annonce";
-            tag.textContent = "ANNONCE";
+            tag.innerHTML = '<i class="fa-solid fa-bullhorn"></i> ANNONCE';
             bulle.appendChild(tag);
         }
 
+        const entete = document.createElement("div");
+        entete.className = "entete-msg";
+
         const auteur = document.createElement("div");
         auteur.className = "auteur";
-        auteur.textContent = m.expediteurNom || "Membre";
-        bulle.appendChild(auteur);
+        const cleCouleur = m.expediteurUid || m.expediteurNom || id;
+        auteur.style.setProperty("--auteur-couleur", estMoi ? "#f7df9c" : couleurPourUtilisateur(cleCouleur));
+        auteur.textContent = estMoi ? `${m.expediteurNom || "Moi"} (Vous)` : (m.expediteurNom || "Membre");
+        entete.appendChild(auteur);
+
+        if (m.admin) {
+            const pill = document.createElement("span");
+            pill.className = "pill-grade pill-admin";
+            pill.textContent = "★ Admin";
+            entete.appendChild(pill);
+        } else if (m.sousAdmin) {
+            const pill = document.createElement("span");
+            pill.className = "pill-grade pill-sous-admin";
+            pill.textContent = "Sous-Admin";
+            entete.appendChild(pill);
+        }
+
+        bulle.appendChild(entete);
 
         if (m.reponseA) {
             const cite = document.createElement("div");
@@ -461,9 +624,22 @@ function afficher(messages) {
     zone.scrollTop = zone.scrollHeight;
 }
 
+function mettreAJourApercu(texte, afficherBouton = false) {
+    const zone = $("apercu");
+    const btn = $("btnAnnulerPhoto");
+    $("texteApercu").textContent = texte || "";
+    btn.style.display = afficherBouton ? "inline-block" : "none";
+    zone.classList.toggle("visible", Boolean(texte));
+}
+
+$("btnAnnulerPhoto").onclick = () => {
+    $("fichier").value = "";
+    mettreAJourApercu("", false);
+};
+
 $("btnPhoto").onclick = () => {
-    if (groupeFerme && !moi?.admin) {
-        alert("Le groupe est fermé par le grand administrateur.");
+    if (groupeFerme && !moi?.admin && !moi?.sousAdmin) {
+        alert("Le groupe est fermé par l'administration.");
         return;
     }
     $("fichier").click();
@@ -471,15 +647,16 @@ $("btnPhoto").onclick = () => {
 
 $("fichier").onchange = () => {
     const f = $("fichier").files[0];
-    $("apercu").textContent = f ? "Photo : " + f.name : "";
+    if (f) mettreAJourApercu("Photo sélectionnée : " + f.name, true);
+    else mettreAJourApercu("", false);
 };
 
 $("formulaire").addEventListener("submit", async e => {
     e.preventDefault();
     if (!moi) return;
 
-    if (groupeFerme && !moi.admin) {
-        alert("Le groupe est fermé par le grand administrateur. Vous ne pouvez pas envoyer de message pour le moment.");
+    if (groupeFerme && !moi.admin && !moi.sousAdmin) {
+        alert("Le groupe est fermé par l'administration. Vous ne pouvez pas envoyer de message pour le moment.");
         return;
     }
 
@@ -506,7 +683,7 @@ $("formulaire").addEventListener("submit", async e => {
         let imageUrl = "";
 
         if (fichier) {
-            $("apercu").textContent = "Envoi de la photo en cours...";
+            mettreAJourApercu("Envoi de la photo en cours...", false);
             const fd = new FormData();
             fd.append("file", fichier);
             fd.append("upload_preset", UPLOAD_PRESET);
@@ -526,19 +703,21 @@ $("formulaire").addEventListener("submit", async e => {
             expediteurUid: moi.uid,
             expediteurNom: moi.nom,
             admin: moi.admin,
+            sousAdmin: moi.sousAdmin,
             date: Date.now()
         });
 
         $("texte").value = "";
         $("fichier").value = "";
-        $("apercu").textContent = "";
+        mettreAJourApercu("", false);
         if (timerArretEcriture) clearTimeout(timerArretEcriture);
         await definirEtatEcriture(false);
 
     } catch (err) {
         alert("Envoi impossible : " + err.message);
+        mettreAJourApercu("", false);
     } finally {
-        bouton.disabled = groupeFerme && !moi.admin;
+        bouton.disabled = groupeFerme && !moi.admin && !moi.sousAdmin;
     }
 });
 </script>
