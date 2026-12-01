@@ -69,24 +69,23 @@ header {
     font-size:11.5px; color:var(--muted); margin-top:2px;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
-.actions-header { display:flex; align-items:center; gap:8px; }
-.badge-role {
-    font-size:10px; font-weight:800; padding:6px 11px;
-    border-radius:999px; text-decoration:none; white-space:nowrap;
-    letter-spacing:.04em; display:inline-flex; align-items:center; gap:5px;
-    transition:transform .15s ease, opacity .15s ease;
-}
-.badge-role:hover { transform:translateY(-1px); opacity:.95; }
-.badge-admin {
-    background:linear-gradient(135deg,#f5d98a,#d6a33e);
-    color:#17120a;
-    box-shadow:0 4px 14px rgba(228,185,93,.28);
-}
-.badge-sous-admin {
-    background:rgba(228,185,93,.14);
-    color:var(--gold-light);
+.total-utilisateurs {
+    margin-left:auto;
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    padding:7px 12px;
+    border-radius:999px;
+    background:linear-gradient(145deg,#231c0f,#16130d);
     border:1px solid rgba(228,185,93,.45);
+    color:var(--gold-light);
+    font-size:11.5px;
+    font-weight:700;
+    white-space:nowrap;
+    box-shadow:0 4px 14px rgba(0,0,0,.25);
 }
+.total-utilisateurs i { color:var(--gold); }
+.total-utilisateurs strong { color:#fff; font-weight:800; }
 
 .bandeau-fermeture {
     display:none; align-items:center; gap:9px;
@@ -257,13 +256,9 @@ form button:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
         <h1>Groupe MaTontine</h1>
         <p id="sousTitre">Chargement...</p>
     </div>
-    <div class="actions-header">
-        <a href="sous-admin.html" class="badge-role badge-sous-admin" id="badgeSousAdmin" hidden>
-            <i class="fa-solid fa-shield-halved"></i> SOUS-ADMIN
-        </a>
-        <a href="admin-groupe.html" class="badge-role badge-admin" id="badgeAdmin" hidden>
-            <i class="fa-solid fa-crown"></i> ADMIN
-        </a>
+    <div class="total-utilisateurs" title="Total des utilisateurs inscrits sur la plateforme">
+        <i class="fa-solid fa-users"></i>
+        <span>Total : <strong id="totalUtilisateurs">--</strong></span>
     </div>
 </header>
 
@@ -318,18 +313,9 @@ const db = getDatabase(app);
 const CLOUD_NAME = "zlpdwpfe";
 const UPLOAD_PRESET = "tontigo_support";
 
-/* Palette vive et lisible sur fond sombre */
 const PALETTE_NOMS = [
-    "#66e4b4", // menthe
-    "#7cc4ff", // bleu ciel
-    "#ff9e7d", // corail
-    "#d49bff", // lilas
-    "#ffd166", // ambre doré
-    "#6be3e8", // cyan
-    "#ff85b3", // rose vif
-    "#a8e063", // vert citron doux
-    "#f7a072", // pêche
-    "#b8b5ff"  // periwinkle
+    "#66e4b4", "#7cc4ff", "#ff9e7d", "#d49bff", "#ffd166",
+    "#6be3e8", "#ff85b3", "#a8e063", "#f7a072", "#b8b5ff"
 ];
 
 function couleurPourUtilisateur(cle) {
@@ -338,8 +324,7 @@ function couleurPourUtilisateur(cle) {
     for (let i = 0; i < str.length; i++) {
         hash = str.charCodeAt(i) + ((hash << 5) - hash);
     }
-    const index = Math.abs(hash) % PALETTE_NOMS.length;
-    return PALETTE_NOMS[index];
+    return PALETTE_NOMS[Math.abs(hash) % PALETTE_NOMS.length];
 }
 
 const $ = id => document.getElementById(id);
@@ -471,9 +456,6 @@ onAuthStateChanged(auth, async user => {
     };
 
     marquerLectureLocale(user.uid);
-
-    $("badgeAdmin").hidden = !moi.admin;
-    $("badgeSousAdmin").hidden = !(moi.sousAdmin || moi.admin);
     actualiserEtatFermetureUI();
 
     onValue(ref(db, "groupeConfig"), snapshot => {
@@ -485,7 +467,10 @@ onAuthStateChanged(auth, async user => {
     onValue(ref(db, "users"), snapshot => {
         const users = snapshot.val() || {};
         nombreMembres = Object.values(users).filter(u => u && typeof u === "object").length;
+        $("totalUtilisateurs").textContent = String(nombreMembres);
         actualiserSousTitre();
+    }, () => {
+        $("totalUtilisateurs").textContent = "--";
     });
 
     onValue(ref(db, "groupeTyping"), snapshot => afficherQuiEcrit(snapshot.val() || {}));
