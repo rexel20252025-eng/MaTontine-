@@ -61,7 +61,7 @@ header {
     align-items:center;
 }
 
-.profile,.notification-button {
+.profile,.notification-button,.book-button {
     width:42px;
     height:42px;
     background:#211b10;
@@ -75,6 +75,18 @@ header {
     font-size:17px;
     position:relative;
     cursor:pointer;
+    transition:transform .15s ease, box-shadow .15s ease, background .15s ease;
+}
+
+.book-button {
+    background:linear-gradient(135deg,#332610,#1d160a);
+    color:var(--gold-light);
+    box-shadow:0 0 12px rgba(228,185,93,.18);
+}
+
+.book-button:hover,.notification-button:hover,.profile:hover {
+    transform:translateY(-1px);
+    box-shadow:0 0 14px rgba(228,185,93,.28);
 }
 
 .notification-dot {
@@ -630,6 +642,92 @@ header {
     font-weight:800;
 }
 
+/* FENÊTRE LIVRE TONTIGO */
+.book-modal {
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:320;
+    background:rgba(0,0,0,.86);
+    backdrop-filter:blur(8px);
+    padding:14px;
+    overflow-y:auto;
+}
+
+.book-modal.open {
+    display:block;
+}
+
+.book-content {
+    background:linear-gradient(155deg,#19150d,#111113);
+    border:1px solid var(--gold);
+    border-radius:20px;
+    max-width:540px;
+    margin:20px auto;
+    padding:20px;
+    box-shadow:0 18px 46px rgba(0,0,0,.65);
+}
+
+.book-header {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    padding-bottom:14px;
+    border-bottom:1px solid var(--border);
+}
+
+.book-header h3 {
+    font-family:'Playfair Display',serif;
+    font-size:20px;
+    color:var(--gold-light);
+    display:flex;
+    align-items:center;
+    gap:9px;
+}
+
+.book-close {
+    background:#2d2312;
+    color:var(--gold-light);
+    border:1px solid rgba(228,185,93,.45);
+    padding:8px 13px;
+    border-radius:10px;
+    font-size:12px;
+    font-weight:700;
+    cursor:pointer;
+}
+
+.book-intro {
+    font-size:12.5px;
+    color:#dfd4ba;
+    line-height:1.6;
+    margin:14px 0 16px;
+}
+
+.book-chapter {
+    background:rgba(255,255,255,.02);
+    border:1px solid var(--border);
+    border-left:3px solid var(--gold);
+    border-radius:14px;
+    padding:13px 14px;
+    margin-bottom:12px;
+}
+
+.book-chapter h4 {
+    font-size:13px;
+    color:var(--gold-light);
+    margin-bottom:5px;
+    display:flex;
+    align-items:center;
+    gap:7px;
+}
+
+.book-chapter p {
+    font-size:12px;
+    color:var(--muted);
+    line-height:1.55;
+}
+
 .chat-modal {
     display:none;
     position:fixed;
@@ -811,6 +909,9 @@ nav a span {
 @media(max-width:360px) {
     .balance-item h1 {font-size:17px;}
     nav a {font-size:9px;}
+    .header-actions {gap:6px;}
+    .profile,.notification-button,.book-button,.telegram {width:36px;height:36px;font-size:15px;}
+    .telegram {font-size:25px;}
 }
 
 /* Carte jumelage plus compacte */
@@ -1064,6 +1165,13 @@ nav a span {
 
     <div class="header-actions">
         <div class="action">
+            <button type="button" class="book-button" onclick="ouvrirLivre()" aria-label="Livre MaTontine">
+                <i class="fa-solid fa-book-open"></i>
+            </button>
+            <span class="action-label">Livre</span>
+        </div>
+
+        <div class="action">
             <button class="notification-button" onclick="allerNotifications()" aria-label="Notifications">
                 <i class="fa-solid fa-bell"></i>
                 <span class="notification-dot" id="notificationDot">0</span>
@@ -1220,6 +1328,45 @@ nav a span {
         Se déconnecter
     </button>
 
+</div>
+
+<!-- FENÊTRE LIVRE : COMMENT FONCTIONNE TONTIGO / MATONTINE -->
+<div class="book-modal" id="bookModal" role="dialog" aria-modal="true" aria-labelledby="bookTitle">
+    <div class="book-content">
+        <div class="book-header">
+            <h3 id="bookTitle"><i class="fa-solid fa-book-open"></i> Livre — Fonctionnement</h3>
+            <button type="button" class="book-close" onclick="fermerLivre()">Fermer</button>
+        </div>
+
+        <p class="book-intro">
+            Retrouvez ici toutes les informations essentielles pour comprendre le fonctionnement de la plateforme, les délais, les jumelages et les règles de participation.
+        </p>
+
+        <div class="book-chapter">
+            <h4><i class="fa-solid fa-wallet"></i> 1. Lancer une contribution</h4>
+            <p>Choisissez un cycle et un montant depuis l'onglet <strong>Contribuer</strong>. Assurez-vous que votre numéro de réception est bien renseigné dans votre <strong>Profil</strong>.</p>
+        </div>
+
+        <div class="book-chapter">
+            <h4><i class="fa-solid fa-people-arrows"></i> 2. Jumelage et délai de 24 h</h4>
+            <p>Lorsqu'un jumelage est attribué, le payeur dispose de <strong>24 heures</strong> pour effectuer le dépôt et le déclarer. Passé ce délai sans paiement, le jumelage est annulé et le compte défaillant est bloqué.</p>
+        </div>
+
+        <div class="book-chapter">
+            <h4><i class="fa-solid fa-handshake"></i> 3. Dépôt, preuve et confirmation</h4>
+            <p>Après le transfert, le payeur clique sur <strong>J'ai effectué le dépôt</strong> (et peut envoyer la capture dans la messagerie). Le bénéficiaire vérifie son compte puis clique sur <strong>J'ai bien reçu l'argent</strong> ou signale s'il n'a rien reçu.</p>
+        </div>
+
+        <div class="book-chapter">
+            <h4><i class="fa-solid fa-clock-rotate-left"></i> 4. Déroulement du cycle et gains</h4>
+            <p>Une fois les paiements confirmés, le cycle suit son compte à rebours jusqu'à son terme, puis passe en attente de réception des bénéfices.</p>
+        </div>
+
+        <div class="book-chapter">
+            <h4><i class="fa-solid fa-users"></i> 5. Parrainage et sécurité</h4>
+            <p>Partagez votre lien depuis <strong>Parrainage</strong> pour suivre vos filleuls et vos commissions. Ne communiquez jamais votre mot de passe ou vos codes personnels.</p>
+        </div>
+    </div>
 </div>
 
 <!-- FENÊTRE DE MESSAGERIE -->
@@ -1396,6 +1543,25 @@ let compteurGroupePrecedent = 0;
 let notificationsVues = new Set();
 
 const $ = id => document.getElementById(id);
+
+
+/* FENÊTRE LIVRE */
+
+window.ouvrirLivre = function() {
+    const modal = $("bookModal");
+    if (modal) modal.classList.add("open");
+};
+
+window.fermerLivre = function() {
+    const modal = $("bookModal");
+    if (modal) modal.classList.remove("open");
+};
+
+$("bookModal").addEventListener("click", event => {
+    if (event.target === $("bookModal")) {
+        window.fermerLivre();
+    }
+});
 
 
 /* OUTILS */
@@ -1975,7 +2141,6 @@ async function libererVerrou(token) {
 
 /* CALCUL DU GAIN */
 
-/* Chemin de la demande d'un bénéficiaire : contribution ou retrait de parrainage */
 function cheminBeneficiaire(benef) {
     return benef.typeDemande === "retrait_parrainage"
         ? `demandesRetraitParrainage/${benef.uid}/${benef.demandeId}`
@@ -2002,7 +2167,6 @@ function calculerGain(req) {
 
 /* MOTEUR DE JUMELAGE AUTOMATIQUE */
 
-/* COMMISSION DE PARRAINAGE : 10 % sur le 1er cycle, 7 % sur le 5e cycle du filleul */
 async function creerCommissionParrainage({ filleulUid, filleulNom, parrainUid, demandeId, montant, numeroCycle }) {
 
     if (!parrainUid || parrainUid === filleulUid) return;
@@ -2012,7 +2176,6 @@ async function creerCommissionParrainage({ filleulUid, filleulNom, parrainUid, d
 
     const commissionRef = ref(db, `commissionsParrainage/${parrainUid}/${filleulUid}_${demandeId}`);
 
-    // Une même contribution ne doit être créditée qu'une fois
     const existante = await get(commissionRef);
     if (existante.exists()) return;
 
@@ -2074,8 +2237,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
         const reservationsActives = {};
 
 
-        /* RÉSERVATIONS EXISTANTES */
-
         Object.entries(tousMatches).forEach(([uid, liste]) => {
 
             Object.values(liste || {}).forEach(match => {
@@ -2095,8 +2256,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
         });
 
 
-        /* DÉLAI DE 24 H DÉPASSÉ : jumelage annulé, montant remis en file, compte du payeur bloqué */
-
         const updatesExpiration = {};
         const maintenantExpiration = Date.now();
 
@@ -2114,7 +2273,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                 const benefUid = m.beneficiaireUid;
                 const estRetrait = m.typeDemande === "retrait_parrainage";
 
-                // Le bénéficiaire récupère sa réserve
                 const cheminBenef = estRetrait
                     ? `demandesRetraitParrainage/${benefUid}/${m.demandeBenefId}`
                     : `contributionRequests/${benefUid}/${m.demandeBenefId}`;
@@ -2128,7 +2286,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
                     updatesExpiration[`${cheminBenef}/montantReserve`] = donneesBenef.montantReserve;
                 }
 
-                // Le payeur récupère son budget
                 const cheminPayeur = `contributionRequests/${payeurUid}/${m.demandePayeurId}`;
                 const donneesPayeur = toutesDemandes[payeurUid]?.[m.demandePayeurId];
 
@@ -2150,15 +2307,10 @@ async function verifierEtDeclencherJumelagesGlobal() {
                 updatesExpiration[`jumelages/${benefUid}/${matchId}/statut`] = "expire";
                 updatesExpiration[`jumelages/${payeurUid}/${matchId}/dateExpiration`] = maintenantExpiration;
 
-                console.warn("Délai dépassé, jumelage expiré :", matchId);
-
             });
 
         });
 
-
-        /* PÉNALITÉ : à l'expiration (24 h), le compte du payeur défaillant est bloqué.
-           Le blocage empêche la connexion (le statut doit être « actif » pour se connecter). */
 
         Object.entries(tousMatches).forEach(([payeurUid, liste]) => {
 
@@ -2188,18 +2340,13 @@ async function verifierEtDeclencherJumelagesGlobal() {
                 };
                 updatesExpiration[`jumelages/${payeurUid}/${matchId}/penaliteAppliquee`] = true;
 
-                console.warn("Compte bloqué pour retard de paiement :", payeurUid);
-
             });
 
         });
 
 
-        /* IDENTIFICATION DES MEMBRES */
-
         Object.entries(toutesDemandes).forEach(([uid, liste]) => {
 
-            // Pas de profil membre = demande orpheline : ignorée
             if (!users[uid]) return;
 
             const user = users[uid];
@@ -2263,7 +2410,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
                 if (statutsBeneficiaires.includes(req.statut)) {
 
-                    // Un bénéficiaire sans numéro de réception ne peut pas être jumelé
                     if (!user.numeroReception) return;
 
                     const gain = calculerGain(req);
@@ -2305,7 +2451,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
         });
 
 
-        /* RETRAITS DE PARRAINAGE : le membre reçoit, un contributeur paie */
         Object.entries(retraitsParrainage).forEach(([uid, liste]) => {
 
             const user = users[uid];
@@ -2363,8 +2508,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
 
         const commissionsAFaire = [];
-
-        /* ASSOCIATION AUTOMATIQUE */
 
         for (const payeur of payeurs) {
 
@@ -2533,13 +2676,8 @@ async function verifierEtDeclencherJumelagesGlobal() {
         }
 
 
-        /* MODIFIÉ : bloc d'amorçage supprimé. Le moteur ne désigne plus de bénéficiaire
-           automatiquement : c'est l'administration qui passe une demande en réception. */
-
-
         if (Object.keys(updates).length > 0) {
             await update(ref(db), updates);
-            console.log("Jumelages automatiquement enregistrés.");
 
             for (const c of commissionsAFaire) {
                 try {
@@ -2824,7 +2962,6 @@ window.confirmerBienRecu = async function(matchId) {
 
         if (estRetrait) {
 
-            // Retrait de parrainage : pas de nouveau cycle, on libère la réserve du parrain
             await runTransaction(
                 ref(db, `users/${currentUserUid}/soldeParrainageReserve`),
                 actuel => Math.max(0, nombre(actuel) - montant)
@@ -3032,8 +3169,6 @@ window.refuserReception = async function(matchId) {
 
     const maintenant = Date.now();
     const motifFinal = motif.trim() || "Paiement non reçu";
-
-    // Nouveau délai de 24 h pour que le payeur puisse redéclarer
     const nouvelleLimite = maintenant + 24 * 60 * 60 * 1000;
 
     try {
@@ -3155,15 +3290,11 @@ window.ouvrirChat = function(uid, nom) {
                     "chat-bubble " +
                     (m.expediteur === currentUserUid ? "mine" : "");
 
-                /* TEXTE DU MESSAGE */
-
                 if (m.texte) {
                     const texte = document.createElement("p");
                     texte.textContent = m.texte;
                     bulle.appendChild(texte);
                 }
-
-                /* PHOTO DU MESSAGE */
 
                 if (m.imageUrl) {
 
@@ -3240,8 +3371,6 @@ window.fermerChat = function() {
 };
 
 
-/* APERÇU DU NOM DE LA PHOTO SÉLECTIONNÉE */
-
 $("chatPhoto").addEventListener("change", () => {
 
     const fichier = $("chatPhoto").files[0];
@@ -3256,8 +3385,6 @@ $("chatPhoto").addEventListener("change", () => {
 
 });
 
-
-/* ENVOYER UN MESSAGE OU UNE PHOTO */
 
 window.envoyerChat = async function() {
 
@@ -3313,8 +3440,6 @@ window.envoyerChat = async function() {
         let imageUrl = "";
         let imagePath = "";
 
-        /* ENVOI SUR CLOUDINARY */
-
         if (fichier) {
 
             selection.textContent = "Envoi de la photo en cours...";
@@ -3341,8 +3466,6 @@ window.envoyerChat = async function() {
             imagePath = resultat.public_id;
 
         }
-
-        /* ENREGISTREMENT DU MESSAGE DANS FIREBASE */
 
         const messageRef = push(
             ref(db, "messagesPrives/" + conversationActive)
@@ -3396,7 +3519,6 @@ $("chatInput").addEventListener("keydown", event => {
 
 /* AFFICHAGE DES JUMELAGES */
 
-/* BARRE DE PROGRESSION D'UN JUMELAGE : avancement du cycle de la contribution */
 function calculerPourcentageCycle(debut, fin) {
     if (!debut || !fin || fin <= debut) return 0;
     const pct = ((Date.now() - debut) / (fin - debut)) * 100;
@@ -3764,7 +3886,6 @@ $("jumelagesActifsContainer").addEventListener(
 
 /* HISTORIQUE */
 
-/* PROGRESSION DU FILLEUL : copiée dans parrainages/{parrain}/{filleul} pour que le parrain la voie */
 async function synchroniserProgressionParrain(demandes) {
 
     const parrainUid = profilUtilisateur.parrainUid;
@@ -3828,7 +3949,6 @@ function afficherHistorique(demandes) {
     }
 
 
-    /* MODIFIÉ : libellés ajoutés pour en_attente_verification et en_attente_reception */
     const statuts = {
 
         "en_attente_verification":"En cours de validation",
@@ -4043,7 +4163,7 @@ function actualiserStatistiques(demandes, matches) {
 }
 
 
-/* RETRAITS DE PARRAINAGE (saisis sur la page Parrainage) */
+/* RETRAITS DE PARRAINAGE */
 
 function afficherRetraitsParrainage(data) {
 
@@ -4085,14 +4205,13 @@ function afficherRetraitsParrainage(data) {
 }
 
 
-/* AVIS : PAIEMENT OBLIGATOIRE SOUS 24 H (quand une contribution est lancée ou un paiement est dû) */
+/* AVIS : PAIEMENT OBLIGATOIRE SOUS 24 H */
 
 function actualiserAvisPaiement() {
 
     const zone = $("avisPaiement");
     if (!zone) return;
 
-    /* MODIFIÉ : teste le vrai statut écrit par contributions.html */
     const contributionLancee = Object.values(demandesUtilisateur || {}).some(d =>
         d && ["en_attente_verification", "en_attente_validation", "en_attente_jumelage", "jumelage_partiel"].includes(d.statut)
     );
@@ -4129,8 +4248,6 @@ onAuthStateChanged(auth, user => {
     surveillerGroupe(user.uid);
 
 
-    /* CONTRIBUTIONS PERSONNELLES */
-
     onValue(
         ref(db, `contributionRequests/${user.uid}`),
 
@@ -4159,8 +4276,6 @@ onAuthStateChanged(auth, user => {
 
     );
 
-
-    /* JUMELAGES PERSONNELS */
 
     onValue(
         ref(db, `jumelages/${user.uid}`),
@@ -4191,8 +4306,6 @@ onAuthStateChanged(auth, user => {
     );
 
 
-    /* RETRAITS DE PARRAINAGE */
-
     onValue(
         ref(db, `demandesRetraitParrainage/${user.uid}`),
 
@@ -4207,8 +4320,6 @@ onAuthStateChanged(auth, user => {
     );
 
 
-    /* ÉCOUTE GLOBALE DES CONTRIBUTIONS */
-
     onValue(
         ref(db, "contributionRequests"),
 
@@ -4222,8 +4333,6 @@ onAuthStateChanged(auth, user => {
 
     );
 
-
-    /* ÉCOUTE GLOBALE DES JUMELAGES */
 
     onValue(
         ref(db, "jumelages"),
@@ -4316,7 +4425,6 @@ onAuthStateChanged(auth, user => {
         }
     });
 
-    // Un glissement ne doit pas ouvrir la discussion ; un clic marque comme lu
     btn.addEventListener("click", e => {
         if (moved) {
             e.preventDefault();
