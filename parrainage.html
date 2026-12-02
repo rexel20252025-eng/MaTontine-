@@ -53,6 +53,20 @@ header{
 
 h1{font-size:23px;margin-top:25px}
 .subtitle{font-size:12px;color:var(--muted);margin-top:5px}
+
+.sync-bar{
+ margin-top:12px;
+ display:inline-flex;
+ align-items:center;
+ gap:7px;
+ font-size:10.5px;
+ color:#66e4b4;
+ background:rgba(37,197,138,.1);
+ border:1px solid rgba(37,197,138,.28);
+ padding:5px 10px;
+ border-radius:20px;
+}
+
 main{padding:18px}
 
 .card{
@@ -148,8 +162,6 @@ button{border:0;cursor:pointer;font-family:inherit}
 
 .commission-row:last-child{border:0}
 .percent{color:var(--gold);font-weight:800}
-.green{color:var(--green)}
-.red{color:var(--red)}
 
 .field{margin-top:13px}
 
@@ -247,6 +259,8 @@ button{border:0;cursor:pointer;font-family:inherit}
  font-size:11px;
 }
 
+.history-item:last-child{border:0}
+
 .history-item small{
  display:block;
  color:var(--muted);
@@ -266,7 +280,6 @@ button{border:0;cursor:pointer;font-family:inherit}
  margin-top:12px;
 }
 
-/* NAVIGATION IDENTIQUE À L'ACCUEIL */
 nav{
  position:fixed;
  bottom:0;
@@ -353,6 +366,10 @@ nav a span{
  </div>
  <h1>Mon parrainage</h1>
  <p class="subtitle">Suivez vos filleuls et vos commissions.</p>
+ <div class="sync-bar" id="syncStatus">
+  <i class="fas fa-shield-halved"></i>
+  <span id="syncText">Surveillance des commissions active</span>
+ </div>
 </header>
 
 <main>
@@ -420,7 +437,7 @@ nav a span{
 
  <p class="info">
   Les commissions sont calculées sur le montant initial de la contribution
-  du filleul. Elles sont créditées après la validation définitive de sa contribution.
+  du filleul et vérifiées automatiquement en continu.
  </p>
 </section>
 
@@ -515,17 +532,29 @@ let utilisateur = null;
 let lienActuel = "";
 let filleuls = {};
 let retraits = {};
+let commissionsData = {};
+let profilCache = {};
+
+let surveillanceEnCours = false;
+let surveillanceRelance = false;
+let surveillanceDebounce = null;
+let listenersInitialises = false;
+
+function nombre(v){
+ const n = Number(v);
+ return Number.isFinite(n) ? n : 0;
+}
 
 function toast(message){
  const el=document.getElementById("toast");
  el.textContent=message;
  el.style.display="block";
  clearTimeout(window.toastTimer);
- window.toastTimer=setTimeout(()=>{el.style.display="none"},3000);
+ window.toastTimer=setTimeout(()=>{el.style.display="none"},3200);
 }
 
 function formatNombre(n){
- return Number(n||0).toLocaleString("fr-FR");
+ return nombre(n).toLocaleString("fr-FR");
 }
 
 function dateTexte(date){
@@ -537,6 +566,28 @@ function echapper(texte){
  return String(texte??"").replace(/[&<>"']/g,c=>({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
  })[c]);
+}
+
+function estAnnulee(req){
+ return ["annule","annulee","annulée","refuse","rejete","rejetee"].includes(
+  String(req?.statut||"").toLowerCase()
+ );
+}
+
+function estContributionValidee(req){
+ if(!req || estAnnulee(req)) return false;
+ return !["en_attente_verification","en_attente_validation"].includes(String(req.statut||""));
+}
+
+function tauxCommissionCycle(numeroCycle){
+ if(numeroCycle === 1) return 10;
+ if(numeroCycle === 5) return 7;
+ return 0;
+}
+
+function setSyncState(texte){
+ const el = document.getElementById("syncText");
+ if(el) el.textContent = texte;
 }
 
 async function copierLien(){
@@ -569,6 +620,7 @@ async function partagerLien(){
 
 async function chargerProfil(uid){
  const user=await lire("users/"+uid)||{};
+ profilCache = user;
  const code=user.codeParrainage||uid.slice(0,8).toUpperCase();
 
  if(code){
@@ -582,42 +634,238 @@ async function chargerProfil(uid){
  return user;
 }
 
-async function chargerFilleuls(uid){
- filleuls=await lire("parrainages/"+uid)||{};
- const ids=Object.keys(filleuls);
+/* Verrou anti-concurrence par parrain */
+async function prendreVerrouSync(uid){
+ const token = uid + "_" + Date.now();
+ const lockRef = ref(db, `system/parrainageSyncLock/${uid}`);
+ const res = await runTransaction(lockRef, actuel => {
+  if(actuel && nombre(actuel.expiresAt) > Date.now()){
+   return;
+  }
+  return { token, expiresAt: Date.now() + 20000 };
+ }, { applyLocally: false });
+ if(!res.committed) return null;
+ return res.snapshot.val()?.token === token ? token : null;
+}
 
- document.getElementById("nombreFilleuls").textContent=ids.length;
- const container=document.getElementById("listeFilleuls");
+async function libererVerrouSync(uid, token){
+ if(!uid || !token) return;
+ const lockRef = ref(db, `system/parrainageSyncLock/${uid}`);
+ await runTransaction(lockRef, actuel => {
+  if(!actuel || actuel.token !== token) return;
+  return null;
+ }, { applyLocally: false });
+}
 
- if(!ids.length){
-  container.innerHTML='<div class="empty">Vous n’avez pas encore de filleul.</div>';
+/* Surveillance sérieuse, détection des bonus non crédités & synchronisation automatique */
+async function surveillerEtSynchroniserCommissions(uid){
+ if(!uid) return;
+ if(surveillanceEnCours){
+  surveillanceRelance = true;
   return;
  }
 
- const profils=await Promise.all(ids.map(async id=>{
-  let data={};
-  try{ data=await lire("users/"+id)||{}; }
-  catch(e){ console.warn("Profil filleul non lisible :",e); }
-  return {id,data,relation:filleuls[id]||{}};
- }));
+ surveillanceEnCours = true;
+ surveillanceRelance = false;
+ setSyncState("Synchronisation des bonus en cours...");
 
- const libellesProgression={
-  en_cours:"Cycle en cours",
-  termine:"Cycle terminé",
-  en_attente_reception_benefices:"Cycle terminé, bénéfices en attente",
-  en_attente_jumelage:"En attente de jumelage"
+ let token = null;
+ let bonusAjoutes = 0;
+
+ try{
+  token = await prendreVerrouSync(uid);
+
+  const [parrainagesSnap, commissionsSnap, retraitsSnap, userSnap] = await Promise.all([
+   get(ref(db, `parrainages/${uid}`)),
+   get(ref(db, `commissionsParrainage/${uid}`)),
+   get(ref(db, `demandesRetraitParrainage/${uid}`)),
+   get(ref(db, `users/${uid}`))
+  ]);
+
+  const parrainagesObj = parrainagesSnap.val() || {};
+  const commissionsActuelles = commissionsSnap.val() || {};
+  const retraitsObj = retraitsSnap.val() || {};
+  const userObj = userSnap.val() || {};
+
+  const filleulIds = Object.keys(parrainagesObj);
+
+  // 1. Vérifie chaque filleul et ses contributions pour créditer tout bonus manquant (1er cycle = 10 %, 5e cycle = 7 %)
+  for(const filleulUid of filleulIds){
+   if(!filleulUid || filleulUid === uid) continue;
+
+   let demandesFilleul = {};
+   try{
+    demandesFilleul = (await lire(`contributionRequests/${filleulUid}`)) || {};
+   }catch(err){
+    continue;
+   }
+
+   let profilFilleul = {};
+   try{
+    profilFilleul = (await lire(`users/${filleulUid}`)) || {};
+   }catch(err){}
+
+   const filleulNom = profilFilleul.nom || profilFilleul.fullName || parrainagesObj[filleulUid]?.nom || "Filleul";
+
+   const triees = Object.entries(demandesFilleul)
+    .filter(([, d]) => estContributionValidee(d))
+    .sort((a, b) => nombre(a[1]?.dateCreation) - nombre(b[1]?.dateCreation));
+
+   for(let idx = 0; idx < triees.length; idx++){
+    const [demandeId, req] = triees[idx];
+    const numeroCycle = idx + 1;
+    const taux = tauxCommissionCycle(numeroCycle);
+    if(!taux) continue;
+
+    const montant = nombre(req.montantInitial || req.montant);
+    if(montant <= 0) continue;
+
+    const cleCommission = `${filleulUid}_${demandeId}`;
+    const montantCommission = Math.round((montant * taux) / 100);
+    if(montantCommission <= 0) continue;
+
+    const commRef = ref(db, `commissionsParrainage/${uid}/${cleCommission}`);
+    const existSnap = await get(commRef);
+
+    if(!existSnap.exists()){
+     const txComm = await runTransaction(commRef, actuel => {
+      if(actuel) return;
+      return {
+       id: cleCommission,
+       filleulUid,
+       filleulNom,
+       demandeId,
+       cycleNumero: numeroCycle,
+       taux,
+       montant,
+       montantCommission,
+       statut: "creditee",
+       soldeCredite: true,
+       dateCreation: nombre(req.dateCreation) || Date.now(),
+       dateCredit: Date.now()
+      };
+     }, { applyLocally: false });
+
+     if(txComm.committed){
+      await runTransaction(
+       ref(db, `users/${uid}/soldeParrainageDisponible`),
+       act => nombre(act) + montantCommission,
+       { applyLocally: false }
+      );
+      bonusAjoutes++;
+     }
+    } else {
+     const existVal = existSnap.val() || {};
+     if(existVal.statut !== "annulee" && existVal.soldeCredite !== true){
+      const montantFixe = nombre(existVal.montantCommission) || montantCommission;
+      const majComm = await runTransaction(commRef, actuel => {
+       if(!actuel || actuel.soldeCredite === true || actuel.statut === "annulee") return;
+       return {
+        ...actuel,
+        montantCommission: montantFixe,
+        statut: "creditee",
+        soldeCredite: true,
+        dateCredit: actuel.dateCredit || Date.now()
+       };
+      }, { applyLocally: false });
+
+      if(majComm.committed){
+       await runTransaction(
+        ref(db, `users/${uid}/soldeParrainageDisponible`),
+        act => nombre(act) + montantFixe,
+        { applyLocally: false }
+       );
+       bonusAjoutes++;
+      }
+     }
+    }
+   }
+  }
+
+  // 2. Réconciliation stricte du solde disponible : Total commissions valides - Total retraits actifs/réservés/terminés
+  const commApresSync = (await get(ref(db, `commissionsParrainage/${uid}`))).val() || commissionsActuelles;
+  let totalCommValides = 0;
+  Object.values(commApresSync).forEach(c => {
+   if(c && c.statut !== "annulee"){
+    totalCommValides += nombre(c.montantCommission);
+   }
+  });
+
+  let totalRetraitsConsommes = 0;
+  Object.values(retraitsObj).forEach(r => {
+   if(!r) return;
+   if(["en_attente","en_attente_jumelage","jumelage_partiel","paiement_declare","en_attente_reception","termine","confirme"].includes(String(r.statut||""))){
+    totalRetraitsConsommes += nombre(r.montant);
+   }
+  });
+
+  const soldeAttendu = Math.max(0, totalCommValides - totalRetraitsConsommes);
+  const soldeActuel = nombre(userObj.soldeParrainageDisponible);
+
+  if(soldeActuel !== soldeAttendu){
+   await update(ref(db, `users/${uid}`), {
+    soldeParrainageDisponible: soldeAttendu,
+    derniereSynchroParrainage: Date.now()
+   });
+  }
+
+  if(bonusAjoutes > 0){
+   toast(`${bonusAjoutes} bonus de parrainage crédité(s) automatiquement.`);
+  }
+
+  setSyncState("Synchronisé · Aucun bonus oublié");
+ }catch(err){
+  console.error("Erreur surveillance parrainage :", err);
+  setSyncState("Surveillance active (reconnexion...)");
+ }finally{
+  if(token){
+   try{ await libererVerrouSync(uid, token); }catch(e){}
+  }
+  surveillanceEnCours = false;
+  if(surveillanceRelance){
+   surveillanceRelance = false;
+   programmerSurveillance(uid);
+  }
+ }
+}
+
+function programmerSurveillance(uid){
+ if(!uid) return;
+ clearTimeout(surveillanceDebounce);
+ surveillanceDebounce = setTimeout(() => {
+  surveillerEtSynchroniserCommissions(uid);
+ }, 600);
+}
+
+function rendreFilleuls(parrainagesObj){
+ filleuls = parrainagesObj || {};
+ const ids = Object.keys(filleuls);
+ document.getElementById("nombreFilleuls").textContent = ids.length;
+ const container = document.getElementById("listeFilleuls");
+
+ if(!ids.length){
+  container.innerHTML = '<div class="empty">Vous n’avez pas encore de filleul.</div>';
+  return;
+ }
+
+ const libellesProgression = {
+  en_cours: "Cycle en cours",
+  termine: "Cycle terminé",
+  en_attente_reception_benefices: "Cycle terminé, bénéfices en attente",
+  en_attente_jumelage: "En attente de jumelage"
  };
 
- container.innerHTML=profils.map(item=>{
-  const nom=item.data.nom||item.relation.nom||"Membre";
-  const date=item.data.dateInscription||item.relation.dateInscription;
-  const p=item.relation.progression;
-  const pct=Math.min(100,Math.max(0,Number(p?.pourcentageCycle||0)));
+ container.innerHTML = ids.map(id => {
+  const relation = filleuls[id] || {};
+  const nom = relation.nom || "Membre";
+  const date = relation.dateInscription;
+  const p = relation.progression;
+  const pct = Math.min(100, Math.max(0, nombre(p?.pourcentageCycle)));
 
-  const progression=p ? `
+  const progression = p ? `
    <div class="prog-wrap">
     <div class="prog-head">
-     <span>${echapper(libellesProgression[p.statut]||"Pas de cycle en cours")}</span>
+     <span>${echapper(libellesProgression[p.statut] || "Pas de cycle en cours")}</span>
      <strong>${pct} %</strong>
     </div>
     <div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div>
@@ -643,30 +891,27 @@ async function chargerFilleuls(uid){
  }).join("");
 }
 
-async function chargerCommissions(uid){
- const data=await lire("commissionsParrainage/"+uid)||{};
+function rendreCommissions(data){
+ commissionsData = data || {};
+ const liste = Object.entries(commissionsData)
+  .filter(([, item]) => item && item.statut !== "annulee")
+  .sort((a, b) => nombre(b[1]?.dateCreation) - nombre(a[1]?.dateCreation));
 
- const liste=Object.entries(data)
-  .filter(([id,item])=>item && item.statut!=="annulee")
-  .sort((a,b)=>(b[1].dateCreation||0)-(a[1].dateCreation||0));
+ let total = 0;
+ liste.forEach(([, item]) => { total += nombre(item.montantCommission); });
+ document.getElementById("totalCommissions").textContent = formatNombre(total);
 
- let total=0;
- liste.forEach(([id,item])=>{ total+=Number(item.montantCommission||0); });
-
- document.getElementById("totalCommissions").textContent=formatNombre(total);
-
- const container=document.getElementById("listeCommissions");
-
+ const container = document.getElementById("listeCommissions");
  if(!liste.length){
-  container.innerHTML='<div class="empty">Aucun bonus de parrainage pour le moment.</div>';
+  container.innerHTML = '<div class="empty">Aucun bonus de parrainage pour le moment.</div>';
   return;
  }
 
- container.innerHTML=liste.map(([id,item])=>`
+ container.innerHTML = liste.map(([, item]) => `
   <div class="history-item">
    <div>
-    <b>${echapper(item.filleulNom||"Filleul")}</b>
-    <small>Cycle ${item.cycleNumero===1?"1er":"5e"} · ${Number(item.taux||0)} % sur ${formatNombre(item.montant)} F</small>
+    <b>${echapper(item.filleulNom || "Filleul")}</b>
+    <small>Cycle ${item.cycleNumero === 1 ? "1er" : item.cycleNumero === 5 ? "5e" : (item.cycleNumero + "e")} · ${nombre(item.taux)} % sur ${formatNombre(item.montant)} F</small>
     <small>${echapper(dateTexte(item.dateCreation))}</small>
    </div>
    <strong>+${formatNombre(item.montantCommission)} F</strong>
@@ -674,56 +919,46 @@ async function chargerCommissions(uid){
  `).join("");
 }
 
-async function chargerRetraits(uid){
- retraits=await lire("demandesRetraitParrainage/"+uid)||{};
+function rendreRetraits(data){
+ retraits = data || {};
+ let reserves = 0;
+ let termines = 0;
 
- let reserves=0;
- let termines=0;
-
- Object.values(retraits).forEach(r=>{
-  if(!r)return;
-
-  if([
-   "en_attente",
-   "en_attente_jumelage",
-   "jumelage_partiel",
-   "paiement_declare",
-   "en_attente_reception"
-  ].includes(r.statut)){
-   reserves+=Number(r.montant||0);
+ Object.values(retraits).forEach(r => {
+  if(!r) return;
+  if(["en_attente","en_attente_jumelage","jumelage_partiel","paiement_declare","en_attente_reception"].includes(r.statut)){
+   reserves += nombre(r.montant);
   }
-
-  if(r.statut==="termine"||r.statut==="confirme")termines++;
+  if(r.statut === "termine" || r.statut === "confirme") termines++;
  });
 
- document.getElementById("soldeReserve").textContent=formatNombre(reserves);
- document.getElementById("retraitsTermines").textContent=termines;
+ document.getElementById("soldeReserve").textContent = formatNombre(reserves);
+ document.getElementById("retraitsTermines").textContent = termines;
 
- const container=document.getElementById("historiqueRetraits");
- const entries=Object.entries(retraits).sort((a,b)=>
-  (b[1]?.dateCreation||0)-(a[1]?.dateCreation||0)
+ const container = document.getElementById("historiqueRetraits");
+ const entries = Object.entries(retraits).sort((a, b) =>
+  nombre(b[1]?.dateCreation) - nombre(a[1]?.dateCreation)
  );
 
  if(!entries.length){
-  container.innerHTML='<div class="empty">Aucune demande de retrait.</div>';
+  container.innerHTML = '<div class="empty">Aucune demande de retrait.</div>';
   return;
  }
 
- container.innerHTML=entries.map(([id,r])=>{
-  const statut=r.statut||"en_attente";
-  let label="En attente de jumelage";
-
-  if(statut==="termine"||statut==="confirme")label="Retrait terminé";
-  else if(statut==="paiement_declare")label="Paiement déclaré";
-  else if(statut==="en_attente_reception")label="En attente de confirmation";
-  else if(statut==="annule"||statut==="rejete")label="Annulé / rejeté";
+ container.innerHTML = entries.map(([, r]) => {
+  const statut = r.statut || "en_attente";
+  let label = "En attente de jumelage";
+  if(statut === "termine" || statut === "confirme") label = "Retrait terminé";
+  else if(statut === "paiement_declare") label = "Paiement déclaré";
+  else if(statut === "en_attente_reception") label = "En attente de confirmation";
+  else if(statut === "annule" || statut === "rejete") label = "Annulé / rejeté";
 
   return `
    <div class="history-item">
     <div>
      <b>${echapper(label)}</b>
      <small>${echapper(dateTexte(r.dateCreation))}</small>
-     <small>${echapper(r.message||"")}</small>
+     <small>${echapper(r.message || "")}</small>
     </div>
     <strong>${formatNombre(r.montant)} F</strong>
    </div>
@@ -731,17 +966,17 @@ async function chargerRetraits(uid){
  }).join("");
 }
 
-async function chargerSolde(uid){
- const user=await lire("users/"+uid)||{};
- const solde=Number(user.soldeParrainageDisponible||0);
- document.getElementById("soldeDisponible").textContent=formatNombre(solde);
+function rendreSolde(userObj){
+ profilCache = userObj || {};
+ const solde = nombre(profilCache.soldeParrainageDisponible);
+ document.getElementById("soldeDisponible").textContent = formatNombre(solde);
 }
 
 async function demanderRetrait(){
  if(!utilisateur)return toast("Connectez-vous d'abord.");
 
  const bouton=document.getElementById("btnRetrait");
- const montant=Number(document.getElementById("montantRetrait").value);
+ const montant=nombre(document.getElementById("montantRetrait").value);
 
  if(!Number.isFinite(montant)||montant<8000){
   return toast("Le retrait minimum est de 8 000 FCFA.");
@@ -757,8 +992,8 @@ async function demanderRetrait(){
   let resultat=await runTransaction(userRef,user=>{
    if(!user)return;
 
-   const disponible=Number(user.soldeParrainageDisponible||0);
-   const reserve=Number(user.soldeParrainageReserve||0);
+   const disponible=nombre(user.soldeParrainageDisponible);
+   const reserve=nombre(user.soldeParrainageReserve);
 
    if(disponible<montant)return;
 
@@ -768,7 +1003,7 @@ async function demanderRetrait(){
   });
 
   if(!resultat.committed){
-   const actuel=Number((await lire("users/"+utilisateur.uid))?.soldeParrainageDisponible||0);
+   const actuel=nombre((await lire("users/"+utilisateur.uid))?.soldeParrainageDisponible);
    throw new Error(actuel<montant
     ? "Solde insuffisant : disponible "+formatNombre(actuel)+" F."
     : "Demande non enregistrée, réessayez.");
@@ -789,11 +1024,8 @@ async function demanderRetrait(){
   }catch(erreurEnregistrement){
    await runTransaction(userRef,user=>{
     if(!user)return;
-    user.soldeParrainageDisponible=
-    Number(user.soldeParrainageDisponible||0)+montant;
-    user.soldeParrainageReserve=Math.max(
-     0,Number(user.soldeParrainageReserve||0)-montant
-    );
+    user.soldeParrainageDisponible=nombre(user.soldeParrainageDisponible)+montant;
+    user.soldeParrainageReserve=Math.max(0,nombre(user.soldeParrainageReserve)-montant);
     return user;
    });
    throw erreurEnregistrement;
@@ -801,7 +1033,7 @@ async function demanderRetrait(){
 
   document.getElementById("montantRetrait").value="";
   toast("Demande enregistrée. En attente d'un nouveau contributeur.");
-  await actualiserPage();
+  programmerSurveillance(utilisateur.uid);
 
  }catch(e){
   console.error(e);
@@ -812,24 +1044,39 @@ async function demanderRetrait(){
  }
 }
 
-async function actualiserPage(){
- if(!utilisateur)return;
+function demarrerEcouteTempsReel(uid){
+ if(listenersInitialises) return;
+ listenersInitialises = true;
 
- await Promise.all([
-  chargerSolde(utilisateur.uid),
-  chargerFilleuls(utilisateur.uid),
-  chargerCommissions(utilisateur.uid),
-  chargerRetraits(utilisateur.uid)
- ]);
+ onValue(ref(db, "users/" + uid), snap => {
+  rendreSolde(snap.val() || {});
+ });
+
+ onValue(ref(db, "parrainages/" + uid), snap => {
+  rendreFilleuls(snap.val() || {});
+  programmerSurveillance(uid);
+ });
+
+ onValue(ref(db, "commissionsParrainage/" + uid), snap => {
+  rendreCommissions(snap.val() || {});
+  programmerSurveillance(uid);
+ });
+
+ onValue(ref(db, "demandesRetraitParrainage/" + uid), snap => {
+  rendreRetraits(snap.val() || {});
+  programmerSurveillance(uid);
+ });
+
+ onValue(ref(db, "contributionRequests"), () => {
+  programmerSurveillance(uid);
+ });
 }
 
-/* Les scripts type=module ne rendent pas les fonctions globales :
-   on les expose sur window pour que les onclick du HTML fonctionnent */
 window.copierLien=copierLien;
 window.partagerLien=partagerLien;
 window.demanderRetrait=demanderRetrait;
 
-onAuthStateChanged(auth,async user=>{
+onAuthStateChanged(auth, async user => {
  if(!user){
   toast("Veuillez vous connecter.");
   setTimeout(()=>{location.href="index.html"},1500);
@@ -838,13 +1085,10 @@ onAuthStateChanged(auth,async user=>{
 
  utilisateur=user;
 
- // Garde le profil en cache local : sans cela, runTransaction démarre avec une valeur vide
- // et abandonne tout de suite, ce qui affichait « Solde insuffisant » à tort
- onValue(ref(db,"users/"+user.uid),()=>{},()=>{});
-
  try{
   await chargerProfil(user.uid);
-  await actualiserPage();
+  demarrerEcouteTempsReel(user.uid);
+  await surveillerEtSynchroniserCommissions(user.uid);
  }catch(e){
   console.error(e);
   toast("Erreur de chargement des données.");
@@ -852,8 +1096,8 @@ onAuthStateChanged(auth,async user=>{
 });
 
 setInterval(()=>{
- if(utilisateur)actualiserPage().catch(console.error);
-},30000);
+ if(utilisateur) programmerSurveillance(utilisateur.uid);
+}, 20000);
 </script>
 </body>
 </html>
