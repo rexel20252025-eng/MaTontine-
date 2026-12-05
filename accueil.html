@@ -209,19 +209,19 @@ header {
     background:linear-gradient(145deg,#1c180e,#13120b);
     border:1px solid #80632e;
     border-radius:20px;
-    padding:20px;
-    margin-bottom:15px;
+    padding:14px;
+    margin-bottom:12px;
 }
 
 .jumelage-badge {
     display:inline-block;
-    font-size:11px;
+    font-size:10px;
     font-weight:700;
-    padding:6px 13px;
+    padding:4px 10px;
     border-radius:20px;
     background:rgba(228,185,93,.15);
     color:var(--gold);
-    margin-bottom:12px;
+    margin-bottom:8px;
 }
 
 .badge-payer {
@@ -230,20 +230,20 @@ header {
 }
 
 .jumelage-amount {
-    font-size:25px;
+    font-size:20px;
     font-weight:800;
     color:var(--gold-light);
-    margin-bottom:15px;
+    margin-bottom:10px;
 }
 
 .jumelage-info {
     font-size:13px;
-    line-height:2;
-    padding:13px;
+    line-height:1.5;
+    padding:6px 10px;
     border-radius:12px;
     background:rgba(26,22,14,.5);
     border:1px solid var(--border);
-    margin-bottom:15px;
+    margin-bottom:10px;
     overflow-wrap:anywhere;
 }
 
@@ -256,7 +256,7 @@ header {
     justify-content:space-between;
     align-items:center;
     gap:10px;
-    padding:10px 0;
+    padding:6px 0;
     border-bottom:1px solid var(--border);
 }
 
@@ -283,37 +283,131 @@ header {
     overflow-wrap:anywhere;
 }
 
+/* Bloc preuve de paiement directement sur la carte de jumelage */
+.proof-box {
+    margin:10px 0 12px;
+    padding:11px 12px;
+    border-radius:12px;
+    background:rgba(24,20,12,.75);
+    border:1px solid rgba(228,185,93,.3);
+}
+
+.proof-title {
+    display:flex;
+    align-items:center;
+    gap:7px;
+    font-size:12px;
+    font-weight:700;
+    color:var(--gold-light);
+    margin-bottom:8px;
+}
+
+.proof-upload-label {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    padding:9px 12px;
+    border-radius:10px;
+    border:1px dashed rgba(228,185,93,.55);
+    background:rgba(228,185,93,.08);
+    color:var(--gold-light);
+    font-size:11.5px;
+    font-weight:600;
+    cursor:pointer;
+    transition:background .15s ease;
+}
+
+.proof-upload-label:hover {
+    background:rgba(228,185,93,.16);
+}
+
+.proof-filename {
+    margin-top:6px;
+    font-size:11px;
+    color:#9bd6a5;
+    overflow-wrap:anywhere;
+}
+
+.proof-preview {
+    display:block;
+    max-width:100%;
+    max-height:190px;
+    object-fit:contain;
+    border-radius:10px;
+    margin-top:8px;
+    border:1px solid rgba(228,185,93,.35);
+    background:#0d0d0f;
+}
+
+.proof-actions {
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin-top:9px;
+}
+
+.btn-proof-action {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    padding:8px 12px;
+    border-radius:9px;
+    font-size:11.5px;
+    font-weight:700;
+    cursor:pointer;
+    text-decoration:none;
+    border:1px solid rgba(228,185,93,.45);
+    background:rgba(228,185,93,.15);
+    color:var(--gold-light);
+}
+
+.btn-proof-action:disabled {
+    opacity:.5;
+    cursor:not-allowed;
+}
+
 .progress-box {
-    margin:4px 0 16px;
+    margin:2px 0 10px;
 }
 
 .progress-head {
     display:flex;
     justify-content:space-between;
     align-items:center;
-    font-size:11px;
-    color:var(--muted);
-    margin-bottom:8px;
+    margin-bottom:6px;
 }
 
-.progress-head strong {
+.progress-label {
+    font-size:11px;
+    font-weight:600;
+    color:#66e4b4;
+}
+
+.progress-box .progress-value {
     font-size:13px;
-    color:var(--gold-light);
+    font-weight:800;
+    background:linear-gradient(90deg,#e4b95d,#66e4b4);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
 }
 
 .progress-track {
     width:100%;
-    height:8px;
+    height:10px;
     border-radius:20px;
-    background:#1f1a10;
-    border:1px solid #3a3122;
+    background:#1a1f1c;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.5);
     overflow:hidden;
 }
 
 .progress-fill {
     height:100%;
     border-radius:20px;
-    background:linear-gradient(90deg,#b58a35,#f0d083);
+    background:linear-gradient(90deg,#e4b95d,#66e4b4,#4fd1c5);
+    box-shadow:0 0 10px rgba(102,228,180,.45);
     transition:width .6s ease;
 }
 
@@ -322,7 +416,7 @@ header {
     background:linear-gradient(90deg,#b58a35,#f0d083);
     color:#17120a;
     border:none;
-    padding:14px;
+    padding:11px;
     border-radius:12px;
     font-size:13px;
     font-weight:800;
@@ -341,8 +435,8 @@ header {
 
 .btn-chat {
     width:100%;
-    margin-top:10px;
-    padding:13px;
+    margin-top:8px;
+    padding:10px;
     border:1px solid var(--gold);
     background:#211b10;
     color:var(--gold);
@@ -359,14 +453,14 @@ header {
 }
 
 .payment-declared {
-    padding:12px;
+    padding:9px;
     border-radius:12px;
     background:rgba(65,145,90,.12);
     border:1px solid #386c45;
     color:#9bd6a5;
-    font-size:12px;
+    font-size:11px;
     line-height:1.6;
-    margin-bottom:12px;
+    margin-bottom:10px;
 }
 
 .history-card {
@@ -930,86 +1024,6 @@ nav a span {
     .telegram {font-size:25px;}
 }
 
-/* Carte jumelage plus compacte */
-.jumelage-card {
-    padding:14px;
-    margin-bottom:12px;
-    border-radius:16px;
-}
-
-.jumelage-badge {
-    font-size:10px;
-    padding:4px 10px;
-    margin-bottom:8px;
-}
-
-.jumelage-amount {
-    font-size:20px;
-    margin-bottom:10px;
-}
-
-.jumelage-info {
-    line-height:1.5;
-    padding:6px 10px;
-    margin-bottom:10px;
-}
-
-.info-row {
-    padding:6px 0;
-}
-
-.payment-declared {
-    padding:9px;
-    margin-bottom:10px;
-    font-size:11px;
-}
-
-.btn-confirm {
-    padding:11px;
-}
-
-.btn-chat {
-    padding:10px;
-    margin-top:8px;
-}
-
-/* Barre de progression colorée */
-.progress-box {
-    margin:2px 0 10px;
-}
-
-.progress-head {
-    margin-bottom:6px;
-    align-items:center;
-}
-
-.progress-label {
-    font-size:11px;
-    font-weight:600;
-    color:#66e4b4;
-}
-
-.progress-box .progress-value {
-    font-size:13px;
-    font-weight:800;
-    background:linear-gradient(90deg,#e4b95d,#66e4b4);
-    -webkit-background-clip:text;
-    background-clip:text;
-    color:transparent;
-}
-
-.progress-track {
-    height:10px;
-    border:none;
-    background:#1a1f1c;
-    box-shadow:inset 0 1px 3px rgba(0,0,0,.5);
-}
-
-.progress-fill {
-    background:linear-gradient(90deg,#e4b95d,#66e4b4,#4fd1c5);
-    box-shadow:0 0 10px rgba(102,228,180,.45);
-}
-
 /* Actions du bénéficiaire */
 .actions-reception {
     display:flex;
@@ -1370,7 +1384,7 @@ nav a span {
 
         <div class="book-chapter">
             <h4><i class="fa-solid fa-handshake"></i> 3. Dépôt, preuve et confirmation</h4>
-            <p>Après le transfert, le payeur clique sur <strong>J'ai effectué le dépôt</strong> (et peut envoyer la capture dans la messagerie). Le bénéficiaire vérifie son compte puis clique sur <strong>J'ai bien reçu l'argent</strong> ou signale s'il n'a rien reçu.</p>
+            <p>Après le transfert, le payeur joint une preuve si besoin et clique sur <strong>J'ai effectué le dépôt</strong>. Le bénéficiaire peut consulter et télécharger la preuve, puis cliquer sur <strong>J'ai bien reçu l'argent</strong> ou signaler s'il n'a rien reçu.</p>
         </div>
 
         <div class="book-chapter">
@@ -1535,6 +1549,7 @@ let currentUserUid = null;
 let demandesUtilisateur = {};
 let matchesUtilisateur = {};
 let profilUtilisateur = {};
+const preuvesEnAttenteParMatch = {};
 
 let moteurEnCours = false;
 let moteurRelanceDemandee = false;
@@ -2761,6 +2776,136 @@ function programmerMoteur() {
 }
 
 
+/* UPLOAD & TÉLÉCHARGEMENT DE PREUVES */
+
+function validerFichierPreuve(fichier) {
+    if (!fichier) return null;
+    const formatsAutorises = ["image/jpeg", "image/png", "image/webp"];
+    if (!formatsAutorises.includes(fichier.type)) {
+        throw new Error("Formats autorisés : JPG, PNG et WEBP.");
+    }
+    if (fichier.size > 5 * 1024 * 1024) {
+        throw new Error("La preuve ne doit pas dépasser 5 Mo.");
+    }
+    return fichier;
+}
+
+async function uploaderPreuveCloudinary(fichier) {
+    const formData = new FormData();
+    formData.append("file", fichier);
+    formData.append("upload_preset", UPLOAD_PRESET);
+
+    const response = await fetch(CLOUDINARY_URL, {
+        method: "POST",
+        body: formData
+    });
+
+    const resultat = await response.json();
+
+    if (!response.ok) {
+        throw new Error(
+            resultat.error?.message || "Échec de l'envoi de la preuve."
+        );
+    }
+
+    return {
+        preuveUrl: resultat.secure_url,
+        preuvePath: resultat.public_id,
+        preuveNom: fichier.name
+    };
+}
+
+async function telechargerPreuve(url, nomFichier = "preuve-paiement.jpg") {
+    try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Réponse réseau invalide");
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = nomFichier;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+    } catch (_) {
+        window.open(url, "_blank", "noopener,noreferrer");
+    }
+}
+
+window.envoyerPreuveJumelage = async function(matchId) {
+
+    if (!currentUserUid) return;
+
+    if (compteBloque) {
+        alert("Votre compte est bloqué. Contactez l'administration.");
+        return;
+    }
+
+    const match = matchesUtilisateur[matchId];
+    if (!match || match.role !== "payeur") return;
+
+    const fichier = preuvesEnAttenteParMatch[matchId];
+    if (!fichier) {
+        alert("Veuillez d'abord sélectionner une image de preuve.");
+        return;
+    }
+
+    try {
+        validerFichierPreuve(fichier);
+        const upload = await uploaderPreuveCloudinary(fichier);
+        const maintenant = Date.now();
+
+        const donneesPreuve = {
+            preuveUrl: upload.preuveUrl,
+            preuvePath: upload.preuvePath,
+            preuveNom: upload.preuveNom,
+            preuveDate: maintenant
+        };
+
+        await update(ref(db), {
+            [`jumelages/${currentUserUid}/${matchId}/preuveUrl`]: donneesPreuve.preuveUrl,
+            [`jumelages/${currentUserUid}/${matchId}/preuvePath`]: donneesPreuve.preuvePath,
+            [`jumelages/${currentUserUid}/${matchId}/preuveNom`]: donneesPreuve.preuveNom,
+            [`jumelages/${currentUserUid}/${matchId}/preuveDate`]: donneesPreuve.preuveDate,
+            [`jumelages/${match.beneficiaireUid}/${matchId}/preuveUrl`]: donneesPreuve.preuveUrl,
+            [`jumelages/${match.beneficiaireUid}/${matchId}/preuvePath`]: donneesPreuve.preuvePath,
+            [`jumelages/${match.beneficiaireUid}/${matchId}/preuveNom`]: donneesPreuve.preuveNom,
+            [`jumelages/${match.beneficiaireUid}/${matchId}/preuveDate`]: donneesPreuve.preuveDate
+        });
+
+        const convId = [currentUserUid, match.beneficiaireUid].sort().join("_");
+        const msgRef = push(ref(db, "messagesPrives/" + convId));
+        await set(msgRef, {
+            texte: "Preuve de paiement envoyée.",
+            expediteur: currentUserUid,
+            date: maintenant,
+            imageUrl: donneesPreuve.preuveUrl,
+            imagePath: donneesPreuve.preuvePath,
+            imageName: donneesPreuve.preuveNom,
+            type: "image",
+            luPar: {
+                [currentUserUid]: true
+            }
+        });
+
+        delete preuvesEnAttenteParMatch[matchId];
+
+        afficherNotification(
+            "Preuve de paiement envoyée sur le jumelage.",
+            "preuve_" + matchId + "_" + maintenant
+        );
+
+        alert("La preuve de paiement a bien été envoyée.");
+
+    } catch (error) {
+        console.error("Erreur envoi preuve jumelage :", error);
+        alert("Impossible d'envoyer la preuve : " + error.message);
+    }
+
+};
+
+
 /* LE PAYEUR DÉCLARE SON DÉPÔT */
 
 window.declarerDepot = async function(matchId) {
@@ -2785,6 +2930,20 @@ window.declarerDepot = async function(matchId) {
 
     try {
 
+        const fichierPreuve = preuvesEnAttenteParMatch[matchId];
+        let donneesPreuve = null;
+
+        if (fichierPreuve) {
+            validerFichierPreuve(fichierPreuve);
+            const upload = await uploaderPreuveCloudinary(fichierPreuve);
+            donneesPreuve = {
+                preuveUrl: upload.preuveUrl,
+                preuvePath: upload.preuvePath,
+                preuveNom: upload.preuveNom,
+                preuveDate: Date.now()
+            };
+        }
+
         const maintenant = Date.now();
 
         const resultat = await runTransaction(
@@ -2803,7 +2962,8 @@ window.declarerDepot = async function(matchId) {
                 return {
                     ...actuel,
                     statut:"paiement_declare",
-                    dateDeclarationPaiement:maintenant
+                    dateDeclarationPaiement:maintenant,
+                    ...(donneesPreuve || {})
                 };
 
             },
@@ -2820,13 +2980,34 @@ window.declarerDepot = async function(matchId) {
 
         const match = resultat.snapshot.val();
 
+        const updateBenef = {
+            statut:"paiement_declare",
+            dateDeclarationPaiement:maintenant,
+            ...(donneesPreuve || {})
+        };
+
         await update(
             ref(db, `jumelages/${match.beneficiaireUid}/${matchId}`),
-            {
-                statut:"paiement_declare",
-                dateDeclarationPaiement:maintenant
-            }
+            updateBenef
         );
+
+        if (donneesPreuve) {
+            const convId = [currentUserUid, match.beneficiaireUid].sort().join("_");
+            const msgRef = push(ref(db, "messagesPrives/" + convId));
+            await set(msgRef, {
+                texte: "Preuve de dépôt jointe à la déclaration de paiement.",
+                expediteur: currentUserUid,
+                date: maintenant,
+                imageUrl: donneesPreuve.preuveUrl,
+                imagePath: donneesPreuve.preuvePath,
+                imageName: donneesPreuve.preuveNom,
+                type: "image",
+                luPar: {
+                    [currentUserUid]: true
+                }
+            });
+            delete preuvesEnAttenteParMatch[matchId];
+        }
 
         afficherNotification(
             "Votre déclaration de dépôt a été enregistrée.",
@@ -3257,27 +3438,6 @@ window.refuserReception = async function(matchId) {
 };
 
 
-/* TÉLÉCHARGEMENT D'UNE PREUVE DE PAIEMENT */
-
-async function telechargerPreuve(url, nomFichier = "preuve-paiement.jpg") {
-    try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("Réponse réseau invalide");
-        const blob = await res.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = blobUrl;
-        a.download = nomFichier;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
-    } catch (_) {
-        window.open(url, "_blank", "noopener,noreferrer");
-    }
-}
-
-
 /* MESSAGERIE PRIVÉE AVEC LECTURE AUTOMATIQUE */
 
 window.ouvrirChat = function(uid, nom) {
@@ -3471,23 +3631,12 @@ window.envoyerChat = async function() {
     }
 
     if (fichier) {
-
-        const formatsAutorises = [
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-        ];
-
-        if (!formatsAutorises.includes(fichier.type)) {
-            alert("Formats autorisés : JPG, PNG et WEBP.");
+        try {
+            validerFichierPreuve(fichier);
+        } catch (err) {
+            alert(err.message);
             return;
         }
-
-        if (fichier.size > 5 * 1024 * 1024) {
-            alert("La photo ne doit pas dépasser 5 Mo.");
-            return;
-        }
-
     }
 
     bouton.disabled = true;
@@ -3500,27 +3649,9 @@ window.envoyerChat = async function() {
         if (fichier) {
 
             selection.textContent = "Envoi de la photo en cours...";
-
-            const formData = new FormData();
-
-            formData.append("file", fichier);
-            formData.append("upload_preset", UPLOAD_PRESET);
-
-            const response = await fetch(CLOUDINARY_URL, {
-                method: "POST",
-                body: formData
-            });
-
-            const resultat = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    resultat.error?.message || "Échec de l'envoi de la photo."
-                );
-            }
-
-            imageUrl = resultat.secure_url;
-            imagePath = resultat.public_id;
+            const upload = await uploaderPreuveCloudinary(fichier);
+            imageUrl = upload.preuveUrl;
+            imagePath = upload.preuvePath;
 
         }
 
@@ -3613,6 +3744,115 @@ function barreProgression(match, role) {
     `;
 }
 
+function blocPreuveJumelage(match, peutEnvoyer) {
+
+    const preuveExistante = match.preuveUrl || "";
+    const nomFichier = echapper(match.preuveNom || `preuve-${match.id}.jpg`);
+    const fichierSelectionne = preuvesEnAttenteParMatch[match.id];
+
+    return `
+        <div class="proof-box">
+            <div class="proof-title">
+                <i class="fa-solid fa-receipt"></i>
+                Preuve de paiement
+            </div>
+
+            ${
+                peutEnvoyer
+                ? `
+                    <label class="proof-upload-label" for="proofInput_${echapper(match.id)}">
+                        <i class="fa-solid fa-upload"></i>
+                        <span>${fichierSelectionne ? "Changer la preuve sélectionnée" : "Choisir une photo de preuve (JPG, PNG, WEBP)"}</span>
+                    </label>
+                    <input
+                        type="file"
+                        id="proofInput_${echapper(match.id)}"
+                        data-proof-file="${echapper(match.id)}"
+                        accept="image/jpeg,image/png,image/webp"
+                        hidden
+                        ${compteBloque ? "disabled" : ""}
+                    >
+                    ${
+                        fichierSelectionne
+                        ? `<div class="proof-filename"><i class="fa-solid fa-file-image"></i> ${echapper(fichierSelectionne.name)}</div>`
+                        : ""
+                    }
+                    ${
+                        (fichierSelectionne || preuveExistante)
+                        ? `
+                            <div class="proof-actions">
+                                ${
+                                    fichierSelectionne
+                                    ? `
+                                        <button
+                                            type="button"
+                                            class="btn-proof-action"
+                                            data-upload-proof="${echapper(match.id)}"
+                                            ${compteBloque ? "disabled" : ""}
+                                        >
+                                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                                            Envoyer la preuve maintenant
+                                        </button>
+                                    `
+                                    : ""
+                                }
+                                ${
+                                    preuveExistante
+                                    ? `
+                                        <button
+                                            type="button"
+                                            class="btn-proof-action"
+                                            data-download-proof="${echapper(preuveExistante)}"
+                                            data-download-name="${nomFichier}"
+                                        >
+                                            <i class="fa-solid fa-download"></i>
+                                            Télécharger la preuve
+                                        </button>
+                                    `
+                                    : ""
+                                }
+                            </div>
+                        `
+                        : ""
+                    }
+                `
+                : ""
+            }
+
+            ${
+                preuveExistante
+                ? `
+                    <a href="${echapper(preuveExistante)}" target="_blank" rel="noopener noreferrer">
+                        <img src="${echapper(preuveExistante)}" alt="Preuve de paiement" class="proof-preview" loading="lazy">
+                    </a>
+                    ${
+                        !peutEnvoyer
+                        ? `
+                            <div class="proof-actions">
+                                <button
+                                    type="button"
+                                    class="btn-proof-action"
+                                    data-download-proof="${echapper(preuveExistante)}"
+                                    data-download-name="${nomFichier}"
+                                >
+                                    <i class="fa-solid fa-download"></i>
+                                    Télécharger la preuve
+                                </button>
+                            </div>
+                        `
+                        : ""
+                    }
+                `
+                : (
+                    !peutEnvoyer
+                    ? `<p class="payment-warning" style="margin:0;">Aucune preuve jointe pour ce paiement.</p>`
+                    : ""
+                )
+            }
+        </div>
+    `;
+}
+
 async function afficherJumelages(matches) {
 
     const container = $("jumelagesActifsContainer");
@@ -3686,6 +3926,8 @@ async function afficherJumelages(matches) {
                     </div>
                 </div>
 
+                ${blocPreuveJumelage(match, !depotDeclare)}
+
                 ${
                     dateLimite
                     ? `
@@ -3700,10 +3942,10 @@ async function afficherJumelages(matches) {
                         </div>
                         <div class="payment-notice payment-notice-compact">
                             <div class="payment-notice-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
-        <div>
-            <strong>Paiement obligatoire sous 24 h</strong>
-            <p>Vous devez payer dans les 24 heures qui suivent votre jumelage. Sans paiement dans ce délai, votre jumelage sera annulé et votre compte sera bloqué.</p>
-        </div>
+                            <div>
+                                <strong>Paiement obligatoire sous 24 h</strong>
+                                <p>Vous devez payer dans les 24 heures qui suivent votre jumelage. Sans paiement dans ce délai, votre jumelage sera annulé et votre compte sera bloqué.</p>
+                            </div>
                         </div>
                     `
                     : ""
@@ -3804,6 +4046,8 @@ async function afficherJumelages(matches) {
                     </div>
                 </div>
 
+                ${blocPreuveJumelage(match, false)}
+
                 ${
                     depotDeclare
                     ? `
@@ -3861,12 +4105,51 @@ async function afficherJumelages(matches) {
 }
 
 
-/* GESTION DES BOUTONS */
+/* GESTION DES BOUTONS ET FICHIERS DE PREUVE */
+
+$("jumelagesActifsContainer").addEventListener("change", event => {
+    const inputFichier = event.target.closest("[data-proof-file]");
+    if (!inputFichier) return;
+
+    const matchId = inputFichier.dataset.proofFile;
+    const fichier = inputFichier.files?.[0];
+    if (!fichier) return;
+
+    try {
+        validerFichierPreuve(fichier);
+        preuvesEnAttenteParMatch[matchId] = fichier;
+        afficherJumelages(Object.values(matchesUtilisateur));
+    } catch (error) {
+        inputFichier.value = "";
+        alert(error.message);
+    }
+});
 
 $("jumelagesActifsContainer").addEventListener(
     "click",
 
     async event => {
+
+        const boutonDownloadProof = event.target.closest("[data-download-proof]");
+        if (boutonDownloadProof) {
+            await telechargerPreuve(
+                boutonDownloadProof.dataset.downloadProof,
+                boutonDownloadProof.dataset.downloadName || "preuve-paiement.jpg"
+            );
+            return;
+        }
+
+        const boutonUploadProof = event.target.closest("[data-upload-proof]");
+        if (boutonUploadProof) {
+            if (boutonUploadProof.disabled) return;
+            boutonUploadProof.disabled = true;
+            try {
+                await window.envoyerPreuveJumelage(boutonUploadProof.dataset.uploadProof);
+            } finally {
+                boutonUploadProof.disabled = false;
+            }
+            return;
+        }
 
         const boutonChat = event.target.closest("[data-chat-uid]");
 
