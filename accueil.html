@@ -75,7 +75,7 @@ header {
     font-size:17px;
     position:relative;
     cursor:pointer;
-    transition:transform .15s ease, box-shadow .15s ease, background .15s ease;
+    transition:transform .15s ease, box-shadow .15s ease;
 }
 
 .book-button {
@@ -115,6 +115,18 @@ header {
     padding:24px 18px;
     max-width:560px;
     margin:auto;
+}
+
+.diagnostic-box {
+    display:none;
+    background:#2e1414;
+    border:1px solid #d9534f;
+    color:#ffd6d6;
+    border-radius:14px;
+    padding:14px;
+    margin-bottom:16px;
+    font-size:12px;
+    line-height:1.5;
 }
 
 .welcome h2 {
@@ -247,10 +259,6 @@ header {
     overflow-wrap:anywhere;
 }
 
-.jumelage-info strong {
-    color:var(--gold);
-}
-
 .info-row {
     display:flex;
     justify-content:space-between;
@@ -316,7 +324,6 @@ header {
     height:10px;
     border-radius:20px;
     background:#1a1f1c;
-    border:none;
     box-shadow:inset 0 1px 3px rgba(0,0,0,.5);
     overflow:hidden;
 }
@@ -508,10 +515,6 @@ header {
     font-size:11px;
     line-height:1.45;
     color:#e8c9b8;
-}
-
-.payment-notice-compact {
-    margin:14px 0 0;
 }
 
 .waiting-pill {
@@ -1226,6 +1229,8 @@ nav a span {
 
 <div class="container">
 
+    <div id="diagnosticBox" class="diagnostic-box"></div>
+
     <div class="welcome">
         <h2>Bienvenue sur MaTontine</h2>
         <p>Voici le résumé de votre espace membre.</p>
@@ -1593,6 +1598,13 @@ const $ = id => document.getElementById(id);
 function setText(id, txt) {
     const el = $(id);
     if (el) el.textContent = txt;
+}
+
+function signalerErreur(source, err) {
+    const box = $("diagnosticBox");
+    if (!box) return;
+    box.style.display = "block";
+    box.innerHTML = `<strong>Erreur (${echapper(source)}) :</strong> ${echapper(err?.message || err || "Problème d'accès aux données")}`;
 }
 
 window.ouvrirLivre = function() {
@@ -1997,7 +2009,7 @@ function surveillerCompte(uid) {
             verifierStatutCompte(snapshot.val() || {});
         },
         error => {
-            console.warn("Erreur statut compte :", error.message);
+            signalerErreur("users/{uid}", error);
             verifierStatutCompte({});
         }
     );
@@ -2565,7 +2577,7 @@ window.soumettrePreuveAdmin = async function() {
 
         if (match.beneficiaireUid) {
             updates[`jumelages/${match.beneficiaireUid}/${matchPreuveActifId}/preuveAdmin`] = preuvePayload;
-            updates[`jumelages/${match.beneficiaireUid}/${matchPreuveActifId}/statut`] = statutMatch;
+            updates[`jumelages/${match.beneficiaireUid}/${matchPreuveActifId}/statut`]: statutMatch;
             updates[`jumelages/${match.beneficiaireUid}/${matchPreuveActifId}/dateDeclarationPaiement`]: match.dateDeclarationPaiement || maintenant;
         }
 
@@ -2574,7 +2586,7 @@ window.soumettrePreuveAdmin = async function() {
         window.fermerModalPreuve();
         alert("Preuve transmise à la page administrateur vérifie.html.");
     } catch (error) {
-        console.error("Erreur envoi preuve admin :", error);
+        signalerErreur("Envoi preuve admin", error);
         alert("Erreur lors de l'envoi de la preuve : " + error.message);
     } finally {
         if (btn) btn.disabled = false;
@@ -3386,7 +3398,7 @@ onAuthStateChanged(auth, user => {
         verifierCyclesTermines(demandesUtilisateur);
         verifierEtSynchroniserCompte();
         programmerMoteur();
-    }, err => console.warn("Erreur contributions :", err.message));
+    }, err => signalerErreur("contributionRequests/{uid}", err));
 
     onValue(ref(db, `jumelages/${user.uid}`), snapshot => {
         matchesUtilisateur = snapshot.val() || {};
@@ -3395,7 +3407,7 @@ onAuthStateChanged(auth, user => {
         afficherJumelages(Object.values(matchesUtilisateur));
         verifierEtSynchroniserCompte();
         programmerMoteur();
-    }, err => console.warn("Erreur jumelages :", err.message));
+    }, err => signalerErreur("jumelages/{uid}", err));
 
     onValue(ref(db, `demandesRetraitParrainage/${user.uid}`), snapshot => {
         afficherRetraitsParrainage(snapshot.val());
@@ -3412,7 +3424,7 @@ onAuthStateChanged(auth, user => {
     }, 30000);
 
     demarrerCompteCycles();
-});
+}, err => signalerErreur("Authentification", err));
 
 (function () {
     const btn = document.getElementById("whatsappFloat");
