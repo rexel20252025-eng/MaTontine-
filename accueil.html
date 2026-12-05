@@ -857,6 +857,22 @@ header {
     display:block;
 }
 
+.chat-download-btn {
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    margin-top:8px;
+    padding:6px 10px;
+    border-radius:8px;
+    background:rgba(228,185,93,.15);
+    border:1px solid rgba(228,185,93,.45);
+    color:var(--gold-light);
+    font-size:11px;
+    font-weight:700;
+    text-decoration:none;
+    cursor:pointer;
+}
+
 .photo-selection {
     color:var(--gold-light);
     font-size:10px;
@@ -3241,6 +3257,27 @@ window.refuserReception = async function(matchId) {
 };
 
 
+/* TÉLÉCHARGEMENT D'UNE PREUVE DE PAIEMENT */
+
+async function telechargerPreuve(url, nomFichier = "preuve-paiement.jpg") {
+    try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Réponse réseau invalide");
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = nomFichier;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+    } catch (_) {
+        window.open(url, "_blank", "noopener,noreferrer");
+    }
+}
+
+
 /* MESSAGERIE PRIVÉE AVEC LECTURE AUTOMATIQUE */
 
 window.ouvrirChat = function(uid, nom) {
@@ -3323,6 +3360,17 @@ window.ouvrirChat = function(uid, nom) {
 
                     lien.appendChild(photo);
                     bulle.appendChild(lien);
+
+                    const nomFichier = m.imageName || `preuve-paiement-${id}.jpg`;
+                    const btnTelecharger = document.createElement("button");
+                    btnTelecharger.type = "button";
+                    btnTelecharger.className = "chat-download-btn";
+                    btnTelecharger.innerHTML = `<i class="fa-solid fa-download"></i> Télécharger la preuve`;
+                    btnTelecharger.addEventListener("click", () => {
+                        telechargerPreuve(m.imageUrl, nomFichier);
+                    });
+
+                    bulle.appendChild(btnTelecharger);
 
                 }
 
