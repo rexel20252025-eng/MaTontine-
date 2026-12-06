@@ -226,6 +226,16 @@ header {
     border:1px solid rgba(228,185,93,.72);
     box-shadow:0 0 0 1px rgba(228,185,93,.22), 0 10px 24px rgba(228,185,93,.1);
 }
+.msg a.lien-msg {
+    color:var(--gold-light);
+    text-decoration:underline;
+    text-underline-offset:2px;
+    word-break:break-all;
+    font-weight:500;
+}
+.msg a.lien-msg:hover {
+    color:#ffffff;
+}
 .msg .entete-msg {
     display:flex; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap;
 }
@@ -578,6 +588,65 @@ function couleurPourUtilisateur(cle) {
     return PALETTE_NOMS[Math.abs(hash) % PALETTE_NOMS.length];
 }
 
+const REGEX_LIENS = /((?:https?:\/\/|www\.)[^\s<]+)/gi;
+
+function normaliserUrl(urlBrute) {
+    let url = String(urlBrute || "").trim();
+    // Retire d'éventuelles ponctuations finales collées à la fin d'une phrase
+    while (/[.,!?;:)\]]$/.test(url)) {
+        url = url.slice(0, -1);
+    }
+    const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    try {
+        const parsed = new URL(href);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+            return { href: parsed.href, texteAffiche: url };
+        }
+    } catch (e) {}
+    return null;
+}
+
+function ajouterTexteAvecLiens(parent, texte) {
+    const str = String(texte || "");
+    REGEX_LIENS.lastIndex = 0;
+
+    let dernierIndex = 0;
+    let match;
+
+    while ((match = REGEX_LIENS.exec(str)) !== null) {
+        const debut = match.index;
+        const brut = match[0];
+
+        if (debut > dernierIndex) {
+            parent.appendChild(document.createTextNode(str.slice(dernierIndex, debut)));
+        }
+
+        const lienInfo = normaliserUrl(brut);
+        if (lienInfo) {
+            const a = document.createElement("a");
+            a.href = lienInfo.href;
+            a.className = "lien-msg";
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = lienInfo.texteAffiche;
+            parent.appendChild(a);
+
+            const restePonctuation = brut.slice(lienInfo.texteAffiche.length);
+            if (restePonctuation) {
+                parent.appendChild(document.createTextNode(restePonctuation));
+            }
+        } else {
+            parent.appendChild(document.createTextNode(brut));
+        }
+
+        dernierIndex = REGEX_LIENS.lastIndex;
+    }
+
+    if (dernierIndex < str.length) {
+        parent.appendChild(document.createTextNode(str.slice(dernierIndex)));
+    }
+}
+
 const $ = id => document.getElementById(id);
 let moi = null;
 let nombreMembres = null;
@@ -738,7 +807,7 @@ function afficherMessagesPrivesAdmin(messagesObj) {
 
         if (m.texte) {
             const p = document.createElement("div");
-            p.textContent = m.texte;
+            ajouterTexteAvecLiens(p, m.texte);
             bulle.appendChild(p);
         }
 
@@ -1052,14 +1121,14 @@ function afficher(messages) {
             const nom = document.createElement("strong");
             nom.textContent = m.reponseA.nom || "Membre";
             const extrait = document.createElement("span");
-            extrait.textContent = m.reponseA.extrait || "";
+            ajouterTexteAvecLiens(extrait, m.reponseA.extrait || "");
             cite.append(nom, extrait);
             bulle.appendChild(cite);
         }
 
         if (m.texte) {
             const p = document.createElement("div");
-            p.textContent = m.texte;
+            ajouterTexteAvecLiens(p, m.texte);
             bulle.appendChild(p);
         }
 
