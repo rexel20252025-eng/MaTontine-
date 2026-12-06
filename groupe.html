@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>MaTontine - Groupe</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -21,29 +21,39 @@
     --other:#17171b;
     --green:#5ce1b0;
     --red:#ff6b6b;
+    --header-h:68px;
+    --footer-h:72px;
 }
 * { box-sizing:border-box; margin:0; padding:0; font-family:Inter,sans-serif; }
-html, body { height:100%; }
+html, body { height:100%; overflow:hidden; }
 body {
     background:
         radial-gradient(950px 460px at 50% -160px, rgba(228,185,93,.18), transparent 70%),
         radial-gradient(600px 380px at 90% 100%, rgba(102,228,180,.05), transparent 70%),
         var(--bg);
     color:var(--text);
-    display:flex;
-    flex-direction:column;
-    height:100vh;
+    height:100dvh;
+    overflow:hidden;
 }
+
+/* BLOC HAUT FIXE (HEADER + BANDEAU FERMETURE) */
+.haut-fixe {
+    position:fixed;
+    top:0;
+    left:0;
+    right:0;
+    z-index:30;
+    background:rgba(12,12,15,.95);
+    backdrop-filter:blur(16px);
+    box-shadow:0 8px 24px rgba(0,0,0,.45);
+}
+
 header {
     padding:13px 16px;
     display:flex;
     align-items:center;
     gap:10px;
     border-bottom:1px solid var(--border);
-    background:rgba(12,12,15,.88);
-    backdrop-filter:blur(16px);
-    box-shadow:0 8px 24px rgba(0,0,0,.35);
-    z-index:5;
 }
 .retour {
     width:40px; height:40px; border-radius:13px;
@@ -167,14 +177,23 @@ header {
     display:none; align-items:center; gap:9px;
     padding:10px 16px; font-size:12px; font-weight:600;
     color:#ffc2c2;
-    background:linear-gradient(90deg,rgba(255,92,92,.18),rgba(255,92,92,.08));
+    background:linear-gradient(90deg,rgba(255,92,92,.22),rgba(255,92,92,.1));
     border-bottom:1px solid rgba(255,92,92,.4);
 }
 .bandeau-fermeture.visible { display:flex; }
 
+/* ZONE CENTRALE DÉFILANTE ENTRE LE HAUT FIXE ET LE BAS FIXE */
 #messages {
-    flex:1; overflow-y:auto; padding:18px 14px;
-    display:flex; flex-direction:column; gap:12px;
+    position:fixed;
+    top:var(--header-h);
+    bottom:var(--footer-h);
+    left:0;
+    right:0;
+    overflow-y:auto;
+    padding:16px 14px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
     scroll-behavior:smooth;
 }
 #messages::-webkit-scrollbar { width:6px; }
@@ -257,11 +276,23 @@ header {
     border-radius:16px;
 }
 
+/* BLOC BAS FIXE (INDICATEUR ÉCRITURE + APERÇU PHOTO + BARRE DE SAISIE) */
+.bas-fixe {
+    position:fixed;
+    bottom:0;
+    left:0;
+    right:0;
+    z-index:30;
+    background:rgba(18,18,21,.98);
+    backdrop-filter:blur(14px);
+    padding-bottom:env(safe-area-inset-bottom);
+}
+
 #indicateurEcriture {
     min-height:24px; padding:5px 16px;
     font-size:12px; font-weight:600; color:var(--green);
-    background:rgba(18,18,21,.92);
-    border-top:1px solid rgba(255,255,255,.04);
+    background:rgba(18,18,21,.96);
+    border-top:1px solid rgba(255,255,255,.05);
     display:none; align-items:center; gap:7px;
 }
 #indicateurEcriture.actif { display:flex; }
@@ -288,9 +319,9 @@ header {
 }
 
 form {
-    display:flex; gap:9px; padding:12px 14px; align-items:center;
+    display:flex; gap:9px; padding:11px 14px; align-items:center;
     border-top:1px solid var(--border);
-    background:rgba(18,18,21,.96); backdrop-filter:blur(12px);
+    background:rgba(18,18,21,.98);
 }
 form input[type=text] {
     flex:1; min-width:0;
@@ -341,7 +372,7 @@ form button:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
 .boite-admin-prive {
     width:100%;
     max-width:520px;
-    height:88vh;
+    height:88dvh;
     max-height:760px;
     background:linear-gradient(155deg,#18151f,#111115);
     border:1px solid rgba(228,185,93,.65);
@@ -358,7 +389,8 @@ form button:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
     justify-content:space-between;
     gap:10px;
     border-bottom:1px solid var(--border);
-    background:rgba(20,17,28,.95);
+    background:rgba(20,17,28,.98);
+    flex-shrink:0;
 }
 .entete-prive h2 {
     font-size:15px;
@@ -401,6 +433,7 @@ form button:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
     color:var(--gold-light);
     background:#191722;
     border-top:1px solid rgba(255,255,255,.06);
+    flex-shrink:0;
 }
 .apercu-prive.visible {
     display:flex;
@@ -412,64 +445,69 @@ form button:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
     align-items:center;
     border-top:1px solid var(--border);
     background:#131318;
+    flex-shrink:0;
 }
 #fichierPrive { display:none; }
 </style>
 </head>
 <body>
 
-<header>
-    <a href="accueil.html" class="retour" aria-label="Retour"><i class="fa-solid fa-arrow-left"></i></a>
-    <div class="titre">
-        <h1>Groupe MaTontine</h1>
-        <p id="sousTitre">Chargement...</p>
-    </div>
-    <div class="header-droite">
-        <button
-            type="button"
-            id="btnGrandAdminPrive"
-            class="btn-magie-admin"
-            title="Écrire en privé au Grand Admin"
-            aria-label="Écrire en privé au Grand Admin"
-        >
-            <i class="fa-solid fa-wand-magic-sparkles"></i>
-            <span id="badgePriveAdmin" class="badge-prive-admin">0</span>
-        </button>
-        <div class="total-utilisateurs" title="Total des utilisateurs inscrits sur la plateforme">
-            <i class="fa-solid fa-users"></i>
-            <span>Total : <strong id="totalUtilisateurs">--</strong></span>
+<div class="haut-fixe" id="hautFixe">
+    <header>
+        <a href="accueil.html" class="retour" aria-label="Retour"><i class="fa-solid fa-arrow-left"></i></a>
+        <div class="titre">
+            <h1>Groupe MaTontine</h1>
+            <p id="sousTitre">Chargement...</p>
         </div>
-    </div>
-</header>
+        <div class="header-droite">
+            <button
+                type="button"
+                id="btnGrandAdminPrive"
+                class="btn-magie-admin"
+                title="Écrire en privé au Grand Admin"
+                aria-label="Écrire en privé au Grand Admin"
+            >
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span id="badgePriveAdmin" class="badge-prive-admin">0</span>
+            </button>
+            <div class="total-utilisateurs" title="Total des utilisateurs inscrits sur la plateforme">
+                <i class="fa-solid fa-users"></i>
+                <span>Total : <strong id="totalUtilisateurs">--</strong></span>
+            </div>
+        </div>
+    </header>
 
-<div id="bandeauFermeture" class="bandeau-fermeture" role="status">
-    <i class="fa-solid fa-lock"></i>
-    <span id="texteBandeauFermeture">Le groupe est fermé par le grand administrateur. L'envoi de messages est temporairement suspendu.</span>
+    <div id="bandeauFermeture" class="bandeau-fermeture" role="status">
+        <i class="fa-solid fa-lock"></i>
+        <span id="texteBandeauFermeture">Le groupe est fermé par le grand administrateur. L'envoi de messages est temporairement suspendu.</span>
+    </div>
 </div>
 
 <div id="messages"><div class="vide">Chargement des discussions...</div></div>
 
-<div id="indicateurEcriture" aria-live="polite">
-    <i class="fa-solid fa-pen"></i>
-    <span id="texteEcriture"></span>
-    <span class="points-ecriture" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
-</div>
+<div class="bas-fixe" id="basFixe">
+    <div id="indicateurEcriture" aria-live="polite">
+        <i class="fa-solid fa-pen"></i>
+        <span id="texteEcriture"></span>
+        <span class="points-ecriture" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+    </div>
 
-<div id="apercu">
-    <span id="texteApercu"></span>
-    <button type="button" class="btn-annuler-photo" id="btnAnnulerPhoto">Retirer</button>
-</div>
+    <div id="apercu">
+        <span id="texteApercu"></span>
+        <button type="button" class="btn-annuler-photo" id="btnAnnulerPhoto">Retirer</button>
+    </div>
 
-<form id="formulaire">
-    <input type="file" id="fichier" accept="image/jpeg,image/png,image/webp">
-    <button type="button" class="secondaire" id="btnPhoto" aria-label="Ajouter une photo">
-        <i class="fa-solid fa-camera"></i>
-    </button>
-    <input type="text" id="texte" maxlength="1000" placeholder="Écrire au groupe...">
-    <button type="submit" id="btnEnvoyer" aria-label="Envoyer">
-        <i class="fa-solid fa-paper-plane"></i>
-    </button>
-</form>
+    <form id="formulaire">
+        <input type="file" id="fichier" accept="image/jpeg,image/png,image/webp">
+        <button type="button" class="secondaire" id="btnPhoto" aria-label="Ajouter une photo">
+            <i class="fa-solid fa-camera"></i>
+        </button>
+        <input type="text" id="texte" maxlength="1000" placeholder="Écrire au groupe...">
+        <button type="submit" id="btnEnvoyer" aria-label="Envoyer">
+            <i class="fa-solid fa-paper-plane"></i>
+        </button>
+    </form>
+</div>
 
 <!-- CONVERSATION PRIVÉE SÉPARÉE AVEC LE GRAND ADMIN -->
 <div id="modalAdminPrive" class="modal-admin-prive" role="dialog" aria-modal="true" aria-labelledby="titreModalPrive">
@@ -549,6 +587,25 @@ let dernierEtatEcriture = false;
 let modalPriveOuvert = false;
 let unsubPriveAdmin = null;
 
+function ajusterEspacesFixes() {
+    const haut = $("hautFixe");
+    const bas = $("basFixe");
+    if (haut) {
+        document.documentElement.style.setProperty("--header-h", haut.offsetHeight + "px");
+    }
+    if (bas) {
+        document.documentElement.style.setProperty("--footer-h", bas.offsetHeight + "px");
+    }
+}
+
+window.addEventListener("resize", ajusterEspacesFixes);
+if (window.ResizeObserver) {
+    const ro = new ResizeObserver(ajusterEspacesFixes);
+    ro.observe($("hautFixe"));
+    ro.observe($("basFixe"));
+}
+ajusterEspacesFixes();
+
 function marquerLectureLocale(uid) {
     if (!uid) return;
     try {
@@ -603,6 +660,7 @@ function actualiserEtatFermetureUI() {
     }
 
     actualiserSousTitre();
+    ajusterEspacesFixes();
 }
 
 async function definirEtatEcriture(enCours) {
@@ -638,6 +696,7 @@ function afficherQuiEcrit(donnees) {
     if (!actifs.length) {
         zone.classList.remove("actif");
         texteZone.textContent = "";
+        ajusterEspacesFixes();
         return;
     }
 
@@ -646,6 +705,7 @@ function afficherQuiEcrit(donnees) {
     else texteZone.textContent = `${actifs[0]}, ${actifs[1]} et d'autres écrivent`;
 
     zone.classList.add("actif");
+    ajusterEspacesFixes();
 }
 
 function afficherMessagesPrivesAdmin(messagesObj) {
@@ -1032,6 +1092,7 @@ function mettreAJourApercu(texte, afficherBouton = false) {
     $("texteApercu").textContent = texte || "";
     btn.style.display = afficherBouton ? "inline-block" : "none";
     zone.classList.toggle("visible", Boolean(texte));
+    ajusterEspacesFixes();
 }
 
 $("btnAnnulerPhoto").onclick = () => {
