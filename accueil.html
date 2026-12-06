@@ -428,11 +428,6 @@ header {
     cursor:not-allowed;
 }
 
-.btn-payer {
-    background:linear-gradient(90deg,#245b99,#64a9ed);
-    color:white;
-}
-
 .btn-chat {
     width:100%;
     margin-top:8px;
@@ -452,15 +447,15 @@ header {
     margin:10px 0;
 }
 
-.payment-declared {
-    padding:9px;
+.payment-info-box {
+    padding:9px 11px;
     border-radius:12px;
-    background:rgba(65,145,90,.12);
-    border:1px solid #386c45;
-    color:#9bd6a5;
+    background:rgba(228,185,93,.08);
+    border:1px solid rgba(228,185,93,.32);
+    color:#dfd4ba;
     font-size:11px;
-    line-height:1.6;
-    margin-bottom:10px;
+    line-height:1.55;
+    margin:10px 0;
 }
 
 .history-card {
@@ -1051,6 +1046,7 @@ nav a span {
     display:flex;
     flex-direction:column;
     gap:8px;
+    margin-top:10px;
 }
 
 .actions-reception .btn-confirm,
@@ -1089,7 +1085,7 @@ nav a span {
     cursor:not-allowed;
 }
 
-/* Avertissement côté payeur : paiement refusé */
+/* Avertissement côté payeur : paiement signalé non reçu */
 .payment-refused {
     display:flex;
     gap:10px;
@@ -1401,17 +1397,17 @@ nav a span {
 
         <div class="book-chapter">
             <h4><i class="fa-solid fa-people-arrows"></i> 2. Jumelage et délai de 24 h</h4>
-            <p>Lorsqu'un jumelage est attribué, le payeur dispose de <strong>24 heures</strong> pour effectuer le dépôt et le déclarer. Passé ce délai sans paiement, l'algorithme bloque le compte, annule les jumelages et rejumelle automatiquement.</p>
+            <p>Lorsqu'un jumelage est attribué, le contributeur dispose de <strong>24 heures</strong> pour effectuer son dépôt. Passé ce délai sans confirmation de réception, l'algorithme bloque le compte, annule les jumelages et rejumelle automatiquement.</p>
         </div>
 
         <div class="book-chapter">
-            <h4><i class="fa-solid fa-handshake"></i> 3. Dépôt, preuve et confirmation</h4>
-            <p>Après le transfert, le payeur joint une preuve si besoin et clique sur <strong>J'ai effectué le dépôt</strong>. Le bénéficiaire peut consulter et télécharger la preuve, puis cliquer sur <strong>J'ai bien reçu l'argent</strong> ou signaler s'il n'a rien reçu.</p>
+            <h4><i class="fa-solid fa-handshake"></i> 3. Dépôt, preuve et validation du récepteur</h4>
+            <p>Le contributeur effectue son transfert et peut joindre une preuve. Le bénéficiaire/récepteur vérifie la réception de l'argent et valide directement via <strong>J'ai bien reçu l'argent</strong> ou signale via <strong>Je n'ai pas reçu</strong>.</p>
         </div>
 
         <div class="book-chapter">
             <h4><i class="fa-solid fa-clock-rotate-left"></i> 4. Déroulement du cycle et gains</h4>
-            <p>Une fois les paiements confirmés, le cycle suit son compte à rebours jusqu'à son terme, puis passe en attente de réception des bénéfices.</p>
+            <p>Une fois les paiements validés par le récepteur, le cycle suit son compte à rebours jusqu'à son terme, puis passe en attente de réception des bénéfices.</p>
         </div>
 
         <div class="book-chapter">
@@ -2254,8 +2250,6 @@ function appliquerExpirationEtBlocageAutomatique({
             const limite = nombre(m.limitePaiement);
             if (limite <= 0 || maintenant < limite) return;
 
-            if (m.statut === "paiement_declare") return;
-
             const payeurUid = m.payeurUid || (m.role === "payeur" ? uid : null);
             if (!payeurUid) return;
 
@@ -2299,7 +2293,7 @@ function appliquerExpirationEtBlocageAutomatique({
     payeursABloquer.forEach(payeurUid => {
 
         const userPayeur = users[payeurUid] || {};
-        const motifSysteme = "Paiement non effectué dans le délai de 24 h.";
+        const motifSysteme = "Paiement non confirmé dans le délai de 24 h.";
 
         if (userPayeur.statut !== "bloque") {
             userPayeur.statut = "bloque";
@@ -3054,7 +3048,7 @@ window.envoyerPreuveJumelage = async function(matchId) {
         const convId = [currentUserUid, match.beneficiaireUid].sort().join("_");
         const msgRef = push(ref(db, "messagesPrives/" + convId));
         await set(msgRef, {
-            texte: "Preuve de paiement envoyée.",
+            texte: "Preuve de dépôt envoyée au récepteur.",
             expediteur: currentUserUid,
             date: maintenant,
             imageUrl: donneesPreuve.preuveUrl,
@@ -3069,11 +3063,11 @@ window.envoyerPreuveJumelage = async function(matchId) {
         delete preuvesEnAttenteParMatch[matchId];
 
         afficherNotification(
-            "Preuve de paiement envoyée sur le jumelage.",
+            "Preuve de dépôt envoyée. Le récepteur peut procéder à la validation.",
             "preuve_" + matchId + "_" + maintenant
         );
 
-        alert("La preuve de paiement a bien été envoyée.");
+        alert("La preuve de dépôt a bien été envoyée au récepteur.");
 
     } catch (error) {
         console.error("Erreur envoi preuve jumelage :", error);
@@ -3083,129 +3077,7 @@ window.envoyerPreuveJumelage = async function(matchId) {
 };
 
 
-/* LE PAYEUR DÉCLARE SON DÉPÔT */
-
-window.declarerDepot = async function(matchId) {
-
-    if (!currentUserUid) return;
-
-    if (compteBloque) {
-        alert("Votre compte est bloqué. Contactez l'administration.");
-        return;
-    }
-
-    const confirmation = confirm(
-        "Avez-vous réellement envoyé l'argent au bénéficiaire ?"
-    );
-
-    if (!confirmation) return;
-
-    const matchRef = ref(
-        db,
-        `jumelages/${currentUserUid}/${matchId}`
-    );
-
-    try {
-
-        const fichierPreuve = preuvesEnAttenteParMatch[matchId];
-        let donneesPreuve = null;
-
-        if (fichierPreuve) {
-            validerFichierPreuve(fichierPreuve);
-            const upload = await uploaderPreuveCloudinary(fichierPreuve);
-            donneesPreuve = {
-                preuveUrl: upload.preuveUrl,
-                preuvePath: upload.preuvePath,
-                preuveNom: upload.preuveNom,
-                preuveDate: Date.now()
-            };
-        }
-
-        const maintenant = Date.now();
-
-        const resultat = await runTransaction(
-            matchRef,
-
-            actuel => {
-
-                if (
-                    !actuel ||
-                    actuel.role !== "payeur" ||
-                    actuel.statut !== "en_cours_paiement"
-                ) {
-                    return;
-                }
-
-                return {
-                    ...actuel,
-                    statut:"paiement_declare",
-                    dateDeclarationPaiement:maintenant,
-                    ...(donneesPreuve || {})
-                };
-
-            },
-
-            { applyLocally:false }
-        );
-
-
-        if (!resultat.committed) {
-            alert("Ce dépôt a déjà été déclaré ou le jumelage n'est plus actif.");
-            return;
-        }
-
-
-        const match = resultat.snapshot.val();
-
-        const updateBenef = {
-            statut:"paiement_declare",
-            dateDeclarationPaiement:maintenant,
-            ...(donneesPreuve || {})
-        };
-
-        await update(
-            ref(db, `jumelages/${match.beneficiaireUid}/${matchId}`),
-            updateBenef
-        );
-
-        if (donneesPreuve) {
-            const convId = [currentUserUid, match.beneficiaireUid].sort().join("_");
-            const msgRef = push(ref(db, "messagesPrives/" + convId));
-            await set(msgRef, {
-                texte: "Preuve de dépôt jointe à la déclaration de paiement.",
-                expediteur: currentUserUid,
-                date: maintenant,
-                imageUrl: donneesPreuve.preuveUrl,
-                imagePath: donneesPreuve.preuvePath,
-                imageName: donneesPreuve.preuveNom,
-                type: "image",
-                luPar: {
-                    [currentUserUid]: true
-                }
-            });
-            delete preuvesEnAttenteParMatch[matchId];
-        }
-
-        afficherNotification(
-            "Votre déclaration de dépôt a été enregistrée.",
-            "depot_" + matchId
-        );
-
-        alert(
-            "Votre dépôt a été déclaré. Le bénéficiaire doit maintenant confirmer la réception."
-        );
-
-    } catch (error) {
-
-        console.error("Erreur déclaration dépôt :", error);
-        alert("Impossible de déclarer le dépôt : " + error.message);
-
-    }
-
-};
-
-
-/* LE BÉNÉFICIAIRE CONFIRME LA RÉCEPTION */
+/* LE BÉNÉFICIAIRE / RÉCEPTEUR VALIDE LA RÉCEPTION */
 
 window.confirmerBienRecu = async function(matchId) {
 
@@ -3216,7 +3088,7 @@ window.confirmerBienRecu = async function(matchId) {
         return;
     }
 
-    if (!confirm("Confirmez-vous avoir réellement reçu ce paiement ?")) {
+    if (!confirm("Confirmez-vous avoir bien reçu le dépôt du contributeur ?")) {
         return;
     }
 
@@ -3252,7 +3124,7 @@ window.confirmerBienRecu = async function(matchId) {
 
 
         if (!claim.committed) {
-            alert("Ce paiement est déjà confirmé ou en cours de confirmation.");
+            alert("Ce paiement est déjà validé ou en cours de validation.");
             return;
         }
 
@@ -3325,7 +3197,7 @@ window.confirmerBienRecu = async function(matchId) {
 
         if (!benefTransaction.committed) {
             throw new Error(
-                "Montant non confirmé : vérifiez la réserve et le gain prévu."
+                "Montant non validé : vérifiez la réserve et le gain prévu."
             );
         }
 
@@ -3487,7 +3359,7 @@ window.confirmerBienRecu = async function(matchId) {
         await update(ref(db), updates);
 
         afficherNotification(
-            "Un paiement a été confirmé.",
+            "La réception du paiement a été validée.",
             "reception_" + matchId
         );
 
@@ -3507,7 +3379,7 @@ window.confirmerBienRecu = async function(matchId) {
         } else {
 
             alert(
-                `Paiement confirmé. Il vous reste ${formatF(restant)} à recevoir.`
+                `Réception validée. Il vous reste ${formatF(restant)} à recevoir.`
             );
 
         }
@@ -3516,7 +3388,7 @@ window.confirmerBienRecu = async function(matchId) {
 
     } catch (error) {
 
-        console.error("Erreur confirmation :", error);
+        console.error("Erreur validation réception :", error);
 
         alert(
             "Une erreur est survenue. Vérifiez votre historique avant toute nouvelle action. " +
@@ -3528,7 +3400,7 @@ window.confirmerBienRecu = async function(matchId) {
 };
 
 
-/* LE BÉNÉFICIAIRE SIGNALE UN PAIEMENT NON REÇU */
+/* LE BÉNÉFICIAIRE / RÉCEPTEUR SIGNALE UN PAIEMENT NON REÇU */
 
 window.refuserReception = async function(matchId) {
 
@@ -3546,7 +3418,7 @@ window.refuserReception = async function(matchId) {
 
     if (motif === null) return;
 
-    if (!confirm("Confirmer que vous n'avez pas reçu ce paiement ? Le payeur devra vérifier et redéclarer son dépôt.")) {
+    if (!confirm("Confirmer que vous n'avez pas reçu ce paiement ? Le contributeur sera prévenu.")) {
         return;
     }
 
@@ -3566,7 +3438,7 @@ window.refuserReception = async function(matchId) {
                 if (
                     !actuel ||
                     actuel.role !== "receveur" ||
-                    actuel.statut !== "paiement_declare"
+                    !["en_cours_paiement", "paiement_declare"].includes(actuel.statut)
                 ) {
                     return;
                 }
@@ -3585,7 +3457,7 @@ window.refuserReception = async function(matchId) {
         );
 
         if (!resultat.committed) {
-            alert("Ce paiement ne peut plus être refusé (il a déjà été traité ou n'a pas été déclaré).");
+            alert("Ce paiement ne peut plus être signalé (il a déjà été traité).");
             return;
         }
 
@@ -3599,16 +3471,16 @@ window.refuserReception = async function(matchId) {
         });
 
         afficherNotification(
-            "Vous avez signalé un paiement non reçu. Le payeur a été prévenu.",
+            "Vous avez signalé un paiement non reçu. Le contributeur a été prévenu.",
             "refus_" + matchId
         );
 
-        alert("Le payeur a été informé qu'il n'a pas été reçu. Il devra vérifier son transfert et redéclarer son dépôt.");
+        alert("Le contributeur a été informé que le dépôt n'a pas encore été reçu.");
 
     } catch (error) {
 
-        console.error("Erreur refus de réception :", error);
-        alert("Impossible d'enregistrer le refus : " + error.message);
+        console.error("Erreur signalement non réception :", error);
+        alert("Impossible d'enregistrer le signalement : " + error.message);
 
     }
 
@@ -3945,7 +3817,7 @@ function blocPreuveJumelage(match, peutEnvoyer) {
         <div class="proof-box">
             <div class="proof-title">
                 <i class="fa-solid fa-receipt"></i>
-                Preuve de paiement
+                Preuve de dépôt
             </div>
 
             ${
@@ -3982,7 +3854,7 @@ function blocPreuveJumelage(match, peutEnvoyer) {
                                             ${compteBloque ? "disabled" : ""}
                                         >
                                             <i class="fa-solid fa-cloud-arrow-up"></i>
-                                            Envoyer la preuve maintenant
+                                            Envoyer la preuve au récepteur
                                         </button>
                                     `
                                     : ""
@@ -4014,7 +3886,7 @@ function blocPreuveJumelage(match, peutEnvoyer) {
                 preuveExistante
                 ? `
                     <a href="${echapper(preuveExistante)}" target="_blank" rel="noopener noreferrer">
-                        <img src="${echapper(preuveExistante)}" alt="Preuve de paiement" class="proof-preview" loading="lazy">
+                        <img src="${echapper(preuveExistante)}" alt="Preuve de dépôt" class="proof-preview" loading="lazy">
                     </a>
                     ${
                         !peutEnvoyer
@@ -4036,7 +3908,7 @@ function blocPreuveJumelage(match, peutEnvoyer) {
                 `
                 : (
                     !peutEnvoyer
-                    ? `<p class="payment-warning" style="margin:0;">Aucune preuve jointe pour ce paiement.</p>`
+                    ? `<p class="payment-warning" style="margin:0;">Aucune preuve jointe pour ce dépôt.</p>`
                     : ""
                 )
             }
@@ -4091,8 +3963,6 @@ async function afficherJumelages(matches) {
                 match.beneficiaireNumeroReception ||
                 await recupererNumeroReception(match.beneficiaireUid);
 
-            const depotDeclare = match.statut === "paiement_declare";
-
             card.innerHTML = `
 
                 <span class="jumelage-badge badge-payer">
@@ -4117,7 +3987,7 @@ async function afficherJumelages(matches) {
                     </div>
                 </div>
 
-                ${blocPreuveJumelage(match, !depotDeclare)}
+                ${blocPreuveJumelage(match, true)}
 
                 ${
                     dateLimite
@@ -4135,7 +4005,7 @@ async function afficherJumelages(matches) {
                             <div class="payment-notice-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
                             <div>
                                 <strong>Paiement obligatoire sous 24 h</strong>
-                                <p>Vous devez payer dans les 24 heures qui suivent votre jumelage. Sans paiement dans ce délai, votre jumelage sera annulé et votre compte sera bloqué.</p>
+                                <p>Vous devez effectuer votre dépôt dans les 24 heures qui suivent votre jumelage. Sans validation de réception dans ce délai, votre jumelage sera annulé et votre compte sera bloqué.</p>
                             </div>
                         </div>
                     `
@@ -4143,13 +4013,13 @@ async function afficherJumelages(matches) {
                 }
 
                 ${
-                    match.motifRefus && !depotDeclare
+                    match.motifRefus
                     ? `
                         <div class="payment-refused">
                             <i class="fa-solid fa-circle-exclamation"></i>
                             <div>
-                                <strong>Paiement non reçu par le bénéficiaire</strong>
-                                <span>${echapper(match.motifRefus)}. Vérifiez votre transfert puis redéclarez le dépôt.</span>
+                                <strong>Paiement signalé non reçu par le récepteur</strong>
+                                <span>${echapper(match.motifRefus)}. Vérifiez votre transfert avec le récepteur.</span>
                             </div>
                         </div>
                     `
@@ -4157,11 +4027,11 @@ async function afficherJumelages(matches) {
                 }
 
                 ${
-                    delaiDepasse && !depotDeclare
+                    delaiDepasse
                     ? `
                         <p class="payment-warning">
                             <i class="fa-solid fa-triangle-exclamation"></i>
-                            Le délai de paiement de 24 h est dépassé : blocage et annulation automatiques en cours...
+                            Le délai de 24 h est dépassé : blocage et annulation automatiques en cours...
                         </p>
                     `
                     : ""
@@ -4178,25 +4048,10 @@ async function afficherJumelages(matches) {
                     : ""
                 }
 
-                ${
-                    depotDeclare
-                    ? `
-                        <div class="payment-declared">
-                            <i class="fa-solid fa-circle-check"></i>
-                            Dépôt déclaré. Nous attendons que le bénéficiaire confirme la réception.
-                        </div>
-                    `
-                    : `
-                        <button
-                            class="btn-confirm btn-payer"
-                            data-declare-match="${echapper(match.id)}"
-                            ${compteBloque ? "disabled" : ""}
-                        >
-                            <i class="fa-solid fa-check"></i>
-                            J'ai effectué le dépôt
-                        </button>
-                    `
-                }
+                <div class="payment-info-box">
+                    <i class="fa-solid fa-user-check"></i>
+                    Effectuez le dépôt sur le numéro indiqué. C'est le récepteur qui valide la réception de l'argent.
+                </div>
 
                 <button class="btn-chat"
                     data-chat-uid="${echapper(match.beneficiaireUid)}"
@@ -4210,8 +4065,6 @@ async function afficherJumelages(matches) {
         } else {
 
             const telephone = match.payeurTelephone || "Non renseigné";
-
-            const depotDeclare = match.statut === "paiement_declare";
 
             card.innerHTML = `
 
@@ -4228,7 +4081,7 @@ async function afficherJumelages(matches) {
 
                 <div class="jumelage-info">
                     <div class="info-row">
-                        <span class="info-label"><i class="fa-solid fa-user"></i> Votre payeur</span>
+                        <span class="info-label"><i class="fa-solid fa-user"></i> Contributeur</span>
                         <span class="info-value">${echapper(match.payeurNom || "Membre")}</span>
                     </div>
                     <div class="info-row">
@@ -4240,12 +4093,12 @@ async function afficherJumelages(matches) {
                 ${blocPreuveJumelage(match, false)}
 
                 ${
-                    dateLimite && !depotDeclare
+                    dateLimite
                     ? `
                         <div class="cycle-countdown">
                             <p>
                                 <i class="fa-solid fa-clock"></i>
-                                Délai restant du payeur (24 h)
+                                Délai restant du contributeur (24 h)
                             </p>
                             <strong data-payment-end="${dateLimite}">
                                 ${formaterDelai(dateLimite)}
@@ -4255,48 +4108,36 @@ async function afficherJumelages(matches) {
                     : ""
                 }
 
-                ${
-                    depotDeclare
-                    ? `
-                        <div class="payment-declared">
-                            <i class="fa-solid fa-bell"></i>
-                            Le payeur déclare avoir effectué le dépôt.
-                            Vérifiez votre compte avant de confirmer.
-                        </div>
+                <div class="payment-info-box">
+                    <i class="fa-solid fa-bell"></i>
+                    Dès que le contributeur a effectué son dépôt, vérifiez votre compte et validez la réception.
+                </div>
 
-                        <div class="actions-reception">
-                            <button
-                                class="btn-confirm"
-                                data-confirm-match="${echapper(match.id)}"
-                                ${compteBloque ? "disabled" : ""}
-                            >
-                                <i class="fa-solid fa-circle-check"></i>
-                                J'ai bien reçu l'argent
-                            </button>
+                <div class="actions-reception">
+                    <button
+                        class="btn-confirm"
+                        data-confirm-match="${echapper(match.id)}"
+                        ${compteBloque ? "disabled" : ""}
+                    >
+                        <i class="fa-solid fa-circle-check"></i>
+                        J'ai bien reçu l'argent
+                    </button>
 
-                            <button
-                                class="btn-refuser"
-                                data-refuse-match="${echapper(match.id)}"
-                                ${compteBloque ? "disabled" : ""}
-                            >
-                                <i class="fa-solid fa-circle-xmark"></i>
-                                Je n'ai pas reçu
-                            </button>
-                        </div>
-                    `
-                    : `
-                        <p class="payment-warning">
-                            <i class="fa-solid fa-clock"></i>
-                            En attente du dépôt du payeur. Si le délai de 24 h est dépassé, l'algorithme bloque automatiquement le payeur, annule le jumelage et vous rejumelle.
-                        </p>
-                    `
-                }
+                    <button
+                        class="btn-refuser"
+                        data-refuse-match="${echapper(match.id)}"
+                        ${compteBloque ? "disabled" : ""}
+                    >
+                        <i class="fa-solid fa-circle-xmark"></i>
+                        Je n'ai pas reçu
+                    </button>
+                </div>
 
                 <button class="btn-chat"
                     data-chat-uid="${echapper(match.payeurUid)}"
-                    data-chat-name="${echapper(match.payeurNom || "Payeur")}">
+                    data-chat-name="${echapper(match.payeurNom || "Contributeur")}">
                     <i class="fa-solid fa-comments"></i>
-                    Discuter avec le payeur
+                    Discuter avec le contributeur
                 </button>
 
             `;
@@ -4370,27 +4211,8 @@ $("jumelagesActifsContainer").addEventListener(
             return;
         }
 
-        const boutonDepot = event.target.closest("[data-declare-match]");
         const boutonReception = event.target.closest("[data-confirm-match]");
         const boutonRefus = event.target.closest("[data-refuse-match]");
-
-        if (boutonDepot) {
-
-            if (boutonDepot.disabled) return;
-
-            boutonDepot.disabled = true;
-
-            try {
-                await window.declarerDepot(
-                    boutonDepot.dataset.declareMatch
-                );
-            } finally {
-                boutonDepot.disabled = false;
-            }
-
-            return;
-
-        }
 
         if (boutonReception) {
 
@@ -4502,11 +4324,10 @@ function afficherHistorique(demandes) {
         "en_attente_validation":"En cours de validation",
         "en_attente_jumelage":"En attente de jumelage",
         "jumelage_partiel":"Jumelage partiel",
-        "en_attente_confirmation":"En attente de confirmation",
-        "en_attente_reception":"En attente de réception",
-        "en_cours_paiement":"Paiement en cours",
-        "confirmation_en_cours":"Confirmation en cours",
-        "paiement_declare":"Dépôt déclaré",
+        "en_attente_confirmation":"En attente de validation du récepteur",
+        "en_attente_reception":"En attente de validation du récepteur",
+        "en_cours_paiement":"Dépôt en attente de validation",
+        "confirmation_en_cours":"Validation en cours",
         "en_cours":"Contribution en cours",
         "en_attente_reception_benefices":"En attente de réception des bénéfices",
         "termine":"Terminé",
@@ -4729,8 +4550,7 @@ function afficherRetraitsParrainage(data) {
     const libelles = {
         en_attente_jumelage: "En attente de jumelage",
         jumelage_partiel: "Jumelage partiel",
-        paiement_declare: "Paiement déclaré",
-        en_attente_reception: "En attente de confirmation",
+        en_attente_reception: "En attente de validation du récepteur",
         termine: "Retrait terminé",
         confirme: "Retrait terminé",
         annule: "Annulé",
