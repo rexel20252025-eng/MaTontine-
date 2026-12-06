@@ -38,7 +38,7 @@ header {
     padding:13px 16px;
     display:flex;
     align-items:center;
-    gap:12px;
+    gap:10px;
     border-bottom:1px solid var(--border);
     background:rgba(12,12,15,.88);
     backdrop-filter:blur(16px);
@@ -69,12 +69,88 @@ header {
     font-size:11.5px; color:var(--muted); margin-top:2px;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
+.header-droite {
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex-shrink:0;
+}
+
+/* ICÔNE MAGIQUE BRILLANTE POUR CONTACTER LE GRAND ADMIN EN PRIVÉ */
+.btn-magie-admin {
+    position:relative;
+    width:42px;
+    height:42px;
+    border-radius:14px;
+    border:1px solid rgba(255,255,255,.35);
+    background:linear-gradient(135deg,#ff6ec7,#9b5cff,#38d9ff,#ffd166,#ff6ec7);
+    background-size:300% 300%;
+    color:#ffffff;
+    font-size:17px;
+    cursor:pointer;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    box-shadow:
+        0 0 16px rgba(155,92,255,.55),
+        0 0 28px rgba(56,217,255,.32),
+        inset 0 1px 1px rgba(255,255,255,.65);
+    animation:fluxMagique 4.5s ease infinite, pulsMagie 2.4s ease-in-out infinite;
+    transition:transform .16s ease;
+}
+.btn-magie-admin:hover {
+    transform:translateY(-2px) scale(1.06);
+}
+.btn-magie-admin:active {
+    transform:scale(.95);
+}
+.btn-magie-admin i {
+    filter:drop-shadow(0 1px 4px rgba(0,0,0,.55));
+}
+.badge-prive-admin {
+    position:absolute;
+    top:-5px;
+    right:-5px;
+    min-width:18px;
+    height:18px;
+    padding:0 4px;
+    border-radius:999px;
+    background:#ff2e63;
+    color:#fff;
+    font-size:10px;
+    font-weight:800;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    border:2px solid var(--bg);
+}
+.badge-prive-admin.visible {
+    display:flex;
+}
+
+@keyframes fluxMagique {
+    0% { background-position:0% 50%; }
+    50% { background-position:100% 50%; }
+    100% { background-position:0% 50%; }
+}
+@keyframes pulsMagie {
+    0%, 100% {
+        box-shadow:
+            0 0 14px rgba(155,92,255,.5),
+            0 0 24px rgba(56,217,255,.28);
+    }
+    50% {
+        box-shadow:
+            0 0 20px rgba(255,110,199,.75),
+            0 0 34px rgba(255,209,102,.45);
+    }
+}
+
 .total-utilisateurs {
-    margin-left:auto;
     display:inline-flex;
     align-items:center;
     gap:7px;
-    padding:7px 12px;
+    padding:7px 11px;
     border-radius:999px;
     background:linear-gradient(145deg,#231c0f,#16130d);
     border:1px solid rgba(228,185,93,.45);
@@ -246,6 +322,98 @@ form button.secondaire {
 }
 form button:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
 #fichier { display:none; }
+
+/* MODAL CONVERSATION PRIVÉE AVEC LE GRAND ADMIN */
+.modal-admin-prive {
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:100;
+    background:rgba(0,0,0,.84);
+    backdrop-filter:blur(8px);
+    padding:12px;
+}
+.modal-admin-prive.ouvert {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+}
+.boite-admin-prive {
+    width:100%;
+    max-width:520px;
+    height:88vh;
+    max-height:760px;
+    background:linear-gradient(155deg,#18151f,#111115);
+    border:1px solid rgba(228,185,93,.65);
+    border-radius:20px;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+    box-shadow:0 20px 50px rgba(0,0,0,.7);
+}
+.entete-prive {
+    padding:13px 15px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    border-bottom:1px solid var(--border);
+    background:rgba(20,17,28,.95);
+}
+.entete-prive h2 {
+    font-size:15px;
+    font-weight:800;
+    color:var(--gold-light);
+    display:flex;
+    align-items:center;
+    gap:8px;
+}
+.entete-prive p {
+    font-size:11px;
+    color:var(--muted);
+    margin-top:2px;
+}
+.btn-fermer-prive {
+    background:#282014;
+    color:var(--gold-light);
+    border:1px solid rgba(228,185,93,.45);
+    border-radius:10px;
+    padding:8px 12px;
+    font-size:12px;
+    font-weight:700;
+    cursor:pointer;
+}
+.messages-prives {
+    flex:1;
+    overflow-y:auto;
+    padding:14px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+}
+.apercu-prive {
+    display:none;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    padding:6px 14px;
+    font-size:11.5px;
+    color:var(--gold-light);
+    background:#191722;
+    border-top:1px solid rgba(255,255,255,.06);
+}
+.apercu-prive.visible {
+    display:flex;
+}
+.form-prive {
+    display:flex;
+    gap:8px;
+    padding:11px 13px;
+    align-items:center;
+    border-top:1px solid var(--border);
+    background:#131318;
+}
+#fichierPrive { display:none; }
 </style>
 </head>
 <body>
@@ -256,9 +424,21 @@ form button:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
         <h1>Groupe MaTontine</h1>
         <p id="sousTitre">Chargement...</p>
     </div>
-    <div class="total-utilisateurs" title="Total des utilisateurs inscrits sur la plateforme">
-        <i class="fa-solid fa-users"></i>
-        <span>Total : <strong id="totalUtilisateurs">--</strong></span>
+    <div class="header-droite">
+        <button
+            type="button"
+            id="btnGrandAdminPrive"
+            class="btn-magie-admin"
+            title="Écrire en privé au Grand Admin"
+            aria-label="Écrire en privé au Grand Admin"
+        >
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span id="badgePriveAdmin" class="badge-prive-admin">0</span>
+        </button>
+        <div class="total-utilisateurs" title="Total des utilisateurs inscrits sur la plateforme">
+            <i class="fa-solid fa-users"></i>
+            <span>Total : <strong id="totalUtilisateurs">--</strong></span>
+        </div>
     </div>
 </header>
 
@@ -291,10 +471,43 @@ form button:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
     </button>
 </form>
 
+<!-- CONVERSATION PRIVÉE SÉPARÉE AVEC LE GRAND ADMIN -->
+<div id="modalAdminPrive" class="modal-admin-prive" role="dialog" aria-modal="true" aria-labelledby="titreModalPrive">
+    <div class="boite-admin-prive">
+        <div class="entete-prive">
+            <div>
+                <h2 id="titreModalPrive"><i class="fa-solid fa-crown"></i> Privé · Grand Admin</h2>
+                <p>Expliquez votre problème en privé au Grand Admin (séparé du groupe)</p>
+            </div>
+            <button type="button" id="btnFermerPrive" class="btn-fermer-prive">Fermer</button>
+        </div>
+
+        <div id="messagesPrivesAdmin" class="messages-prives">
+            <div class="vide">Chargement de votre discussion privée...</div>
+        </div>
+
+        <div id="apercuPrive" class="apercu-prive">
+            <span id="texteApercuPrive"></span>
+            <button type="button" class="btn-annuler-photo" id="btnAnnulerPhotoPrive">Retirer</button>
+        </div>
+
+        <form id="formulairePrive" class="form-prive">
+            <input type="file" id="fichierPrive" accept="image/jpeg,image/png,image/webp">
+            <button type="button" class="secondaire" id="btnPhotoPrive" aria-label="Joindre une photo">
+                <i class="fa-solid fa-camera"></i>
+            </button>
+            <input type="text" id="textePrive" maxlength="1000" placeholder="Expliquez votre problème au Grand Admin...">
+            <button type="submit" id="btnEnvoyerPrive" aria-label="Envoyer au Grand Admin">
+                <i class="fa-solid fa-paper-plane"></i>
+            </button>
+        </form>
+    </div>
+</div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
-import { getDatabase, ref, get, push, set, remove, onValue } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-database.js";
+import { getDatabase, ref, get, push, set, remove, update, onValue } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-database.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyC6dju32G1ILcNaeB4kZc2VltTpJmVIS20",
@@ -333,6 +546,8 @@ let nombreMembres = null;
 let groupeFerme = false;
 let timerArretEcriture = null;
 let dernierEtatEcriture = false;
+let modalPriveOuvert = false;
+let unsubPriveAdmin = null;
 
 function marquerLectureLocale(uid) {
     if (!uid) return;
@@ -433,6 +648,207 @@ function afficherQuiEcrit(donnees) {
     zone.classList.add("actif");
 }
 
+function afficherMessagesPrivesAdmin(messagesObj) {
+    const zone = $("messagesPrivesAdmin");
+    const entrees = Object.entries(messagesObj || {})
+        .sort((a, b) => Number(a[1]?.date || 0) - Number(b[1]?.date || 0));
+
+    zone.innerHTML = "";
+
+    if (!entrees.length) {
+        zone.innerHTML = `<div class="vide">Aucun message privé avec le Grand Admin. Expliquez-lui votre problème ici.</div>`;
+        return;
+    }
+
+    for (const [, m] of entrees) {
+        if (!m || typeof m !== "object") continue;
+        const estMoi = m.expediteurUid === moi?.uid && m.fromAdmin !== true;
+        const bulle = document.createElement("div");
+        bulle.className = "msg" + (estMoi ? " mine" : "");
+
+        const entete = document.createElement("div");
+        entete.className = "entete-msg";
+
+        const auteur = document.createElement("div");
+        auteur.className = "auteur";
+        auteur.style.setProperty("--auteur-couleur", estMoi ? "#f7df9c" : "#ffd166");
+        auteur.textContent = estMoi ? `${moi.nom || "Moi"} (Vous)` : "Grand Admin ★";
+        entete.appendChild(auteur);
+        bulle.appendChild(entete);
+
+        if (m.texte) {
+            const p = document.createElement("div");
+            p.textContent = m.texte;
+            bulle.appendChild(p);
+        }
+
+        if (m.imageUrl) {
+            const lien = document.createElement("a");
+            lien.href = m.imageUrl;
+            lien.target = "_blank";
+            lien.rel = "noopener noreferrer";
+            const img = document.createElement("img");
+            img.src = m.imageUrl;
+            img.alt = "Photo";
+            img.loading = "lazy";
+            lien.appendChild(img);
+            bulle.appendChild(lien);
+        }
+
+        const date = document.createElement("time");
+        date.textContent = new Date(Number(m.date || Date.now())).toLocaleString("fr-FR");
+        bulle.appendChild(date);
+
+        zone.appendChild(bulle);
+    }
+
+    zone.scrollTop = zone.scrollHeight;
+}
+
+function ecouterConversationPriveeAdmin(uid) {
+    if (unsubPriveAdmin) {
+        unsubPriveAdmin();
+        unsubPriveAdmin = null;
+    }
+
+    const convRef = ref(db, `grandAdminChats/${uid}/messages`);
+    unsubPriveAdmin = onValue(convRef, async snapshot => {
+        const msgs = snapshot.val() || {};
+        afficherMessagesPrivesAdmin(msgs);
+
+        let nonLusAdmin = 0;
+        const updates = {};
+        Object.entries(msgs).forEach(([msgId, m]) => {
+            if (!m) return;
+            if (m.fromAdmin === true && m.luParMembre !== true) {
+                if (modalPriveOuvert) {
+                    updates[`grandAdminChats/${uid}/messages/${msgId}/luParMembre`] = true;
+                } else {
+                    nonLusAdmin++;
+                }
+            }
+        });
+
+        if (Object.keys(updates).length) {
+            try {
+                await update(ref(db), updates);
+                nonLusAdmin = 0;
+            } catch (e) {}
+        }
+
+        const badge = $("badgePriveAdmin");
+        if (badge) {
+            badge.textContent = nonLusAdmin > 99 ? "99+" : String(nonLusAdmin);
+            badge.classList.toggle("visible", nonLusAdmin > 0);
+        }
+    });
+}
+
+function ouvrirModalPriveAdmin() {
+    if (!moi) return;
+    modalPriveOuvert = true;
+    $("modalAdminPrive").classList.add("ouvert");
+    ecouterConversationPriveeAdmin(moi.uid);
+    $("textePrive").focus();
+}
+
+function fermerModalPriveAdmin() {
+    modalPriveOuvert = false;
+    $("modalAdminPrive").classList.remove("ouvert");
+}
+
+$("btnGrandAdminPrive").addEventListener("click", ouvrirModalPriveAdmin);
+$("btnFermerPrive").addEventListener("click", fermerModalPriveAdmin);
+$("modalAdminPrive").addEventListener("click", e => {
+    if (e.target === $("modalAdminPrive")) fermerModalPriveAdmin();
+});
+
+$("btnPhotoPrive").onclick = () => $("fichierPrive").click();
+$("btnAnnulerPhotoPrive").onclick = () => {
+    $("fichierPrive").value = "";
+    $("texteApercuPrive").textContent = "";
+    $("apercuPrive").classList.remove("visible");
+};
+$("fichierPrive").onchange = () => {
+    const f = $("fichierPrive").files[0];
+    if (f) {
+        $("texteApercuPrive").textContent = "Photo : " + f.name;
+        $("apercuPrive").classList.add("visible");
+    } else {
+        $("texteApercuPrive").textContent = "";
+        $("apercuPrive").classList.remove("visible");
+    }
+};
+
+$("formulairePrive").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!moi) return;
+
+    const texte = $("textePrive").value.trim();
+    const fichier = $("fichierPrive").files[0];
+    if (!texte && !fichier) return;
+
+    if (fichier) {
+        if (!["image/jpeg", "image/png", "image/webp"].includes(fichier.type)) {
+            alert("Formats autorisés : JPG, PNG, WEBP.");
+            return;
+        }
+        if (fichier.size > 5 * 1024 * 1024) {
+            alert("La photo ne doit pas dépasser 5 Mo.");
+            return;
+        }
+    }
+
+    const bouton = $("btnEnvoyerPrive");
+    bouton.disabled = true;
+
+    try {
+        let imageUrl = "";
+        if (fichier) {
+            $("texteApercuPrive").textContent = "Envoi de la photo...";
+            $("apercuPrive").classList.add("visible");
+            const fd = new FormData();
+            fd.append("file", fichier);
+            fd.append("upload_preset", UPLOAD_PRESET);
+            const reponse = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {
+                method: "POST",
+                body: fd
+            });
+            const json = await reponse.json();
+            if (!reponse.ok) throw new Error(json.error?.message || "Échec de l'envoi de la photo.");
+            imageUrl = json.secure_url;
+        }
+
+        const maintenant = Date.now();
+        await set(push(ref(db, `grandAdminChats/${moi.uid}/messages`)), {
+            texte,
+            imageUrl,
+            expediteurUid: moi.uid,
+            expediteurNom: moi.nom,
+            fromAdmin: false,
+            luParAdmin: false,
+            date: maintenant
+        });
+
+        await update(ref(db, `grandAdminChats/${moi.uid}/meta`), {
+            uid: moi.uid,
+            nom: moi.nom,
+            dernierMessage: texte || "[Photo]",
+            derniereDate: maintenant,
+            nonLuAdmin: true
+        });
+
+        $("textePrive").value = "";
+        $("fichierPrive").value = "";
+        $("texteApercuPrive").textContent = "";
+        $("apercuPrive").classList.remove("visible");
+    } catch (err) {
+        alert("Envoi impossible : " + err.message);
+    } finally {
+        bouton.disabled = false;
+    }
+});
+
 onAuthStateChanged(auth, async user => {
     if (!user) {
         window.location.replace("index.html");
@@ -457,6 +873,7 @@ onAuthStateChanged(auth, async user => {
 
     marquerLectureLocale(user.uid);
     actualiserEtatFermetureUI();
+    ecouterConversationPriveeAdmin(user.uid);
 
     onValue(ref(db, "groupeConfig"), snapshot => {
         const cfg = snapshot.val() || {};
