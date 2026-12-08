@@ -1693,6 +1693,34 @@ let notificationsVues = new Set();
 
 const $ = id => document.getElementById(id);
 
+function initialiserEtatVisuelParDefaut() {
+    if ($("jumelagesActifsContainer")) {
+        $("jumelagesActifsContainer").innerHTML = `
+            <div class="empty">
+                Aucun dépôt à effectuer ni paiement à recevoir pour le moment.
+            </div>
+        `;
+    }
+    if ($("historique")) {
+        $("historique").innerHTML = `
+            <div class="empty">
+                Aucune demande enregistrée.
+            </div>
+        `;
+    }
+    verifierStatutCompte({});
+}
+
+async function lectureSecurisee(chemin, fallback = {}) {
+    try {
+        const snap = await get(ref(db, chemin));
+        return snap.exists() ? (snap.val() ?? fallback) : fallback;
+    } catch (err) {
+        console.warn(`Lecture ignorée ou refusée sur ${chemin} :`, err?.message || err);
+        return fallback;
+    }
+}
+
 
 /* FENÊTRE LIVRE */
 
@@ -1855,13 +1883,17 @@ function afficherNotification(message, identifiant = "") {
 
 async function envoyerNotificationUtilisateur(cibleUid, message, type = "alerte") {
     if (!cibleUid || !message) return;
-    const notifRef = push(ref(db, `notifications/${cibleUid}`));
-    await set(notifRef, {
-        id: notifRef.key,
-        message,
-        type,
-        date: Date.now()
-    });
+    try {
+        const notifRef = push(ref(db, `notifications/${cibleUid}`));
+        await set(notifRef, {
+            id: notifRef.key,
+            message,
+            type,
+            date: Date.now()
+        });
+    } catch (e) {
+        console.warn("Notification distante non envoyée :", e?.message || e);
+    }
 }
 
 function surveillerNotificationsUtilisateur(uid) {
@@ -1884,7 +1916,7 @@ function surveillerNotificationsUtilisateur(uid) {
             }
         },
         error => {
-            console.error("Erreur surveillance notifications utilisateur :", error);
+            console.warn("Surveillance notifications utilisateur :", error?.message || error);
         }
     );
 }
@@ -1996,7 +2028,7 @@ function surveillerGroupe(uid) {
         },
 
         error => {
-            console.error("Erreur surveillance groupe :", error);
+            console.warn("Surveillance groupe :", error?.message || error);
         }
     );
 
@@ -2058,7 +2090,7 @@ function surveillerMessages(uid) {
         },
 
         error => {
-            console.error("Erreur notifications messages :", error);
+            console.warn("Notifications messages :", error?.message || error);
         }
     );
 
@@ -2157,7 +2189,7 @@ function surveillerCompte(uid) {
         ref(db, `users/${uid}`),
 
         snapshot => {
-            const profil = snapshot.val() || {};
+            const profil = snapshot.exists() ? (snapshot.val() || {}) : {};
             if (profil.numeroReception) {
                 cacheNumerosReception[uid] = profil.numeroReception;
             }
@@ -2165,7 +2197,8 @@ function surveillerCompte(uid) {
         },
 
         error => {
-            console.error("Erreur statut compte :", error);
+            console.warn("Statut compte :", error?.message || error);
+            verifierStatutCompte({});
         }
 
     );
@@ -2189,7 +2222,7 @@ async function recupererNumeroReception(uid) {
         cacheNumerosReception[uid] = numero;
         return numero;
     } catch (error) {
-        console.error("Erreur numéro de réception :", error);
+        cacheNumerosReception[uid] = "";
         return "";
     }
 }
@@ -2203,7 +2236,11 @@ async function hydraterNumerosReception(matches) {
 
     if (!uidsManquants.length) return;
 
-    await Promise.all(uidsManquants.map(uid => recupererNumeroReception(uid)));
+    const gardeTemps = new Promise(resolve => setTimeout(resolve, 2500));
+    await Promise.race([
+        Promise.allSettled(uidsManquants.map(uid => recupererNumeroReception(uid))),
+        gardeTemps
+    ]);
 }
 
 
@@ -2324,7 +2361,7 @@ async function verifierCyclesTermines(demandes) {
     try {
         await update(ref(db), updates);
     } catch (error) {
-        console.error("Erreur de mise à jour du cycle :", error);
+        console.warn("Mise à jour du cycle :", error?.message || error);
     } finally {
         verificationCyclesEnCours = false;
     }
@@ -2674,17 +2711,13 @@ async function synchroniserEtBloquerJumelagesExpiresNonBloques() {
     syncExpiresEnCours = true;
 
     try {
-        const resultats = await Promise.all([
-            get(ref(db, "users")),
-            get(ref(db, "contributionRequests")),
-            get(ref(db, "jumelages")),
-            get(ref(db, "demandesRetraitParrainage"))
+        const [users, toutesDemandes, tousMatches, retraitsParrainage] = await Promise.all([
+            lectureSecurisee("users", {}),
+            lectureSecurisee("contributionRequests", {}),
+            lectureSecurisee("jumelages", {}),
+            lectureSecurisee("demandesRetraitParrainage", {})
         ]);
 
-        const users = resultats[0].val() || {};
-        const toutesDemandes = resultats[1].val() || {};
-        const tousMatches = resultats[2].val() || {};
-        const retraitsParrainage = resultats[3].val() || {};
         const maintenant = Date.now();
 
         for (const [uid, u] of Object.entries(users)) {
@@ -2712,7 +2745,7 @@ async function synchroniserEtBloquerJumelagesExpiresNonBloques() {
             programmerMoteur();
         }
     } catch (error) {
-        console.error("Erreur synchronisation des jumelages expirés :", error);
+        console.warn("Synchronisation des jumelages expirés :", error?.message || error);
     } finally {
         syncExpiresEnCours = false;
     }
@@ -2775,17 +2808,12 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
         if (!token) return;
 
-        const resultats = await Promise.all([
-            get(ref(db, "users")),
-            get(ref(db, "contributionRequests")),
-            get(ref(db, "jumelages")),
-            get(ref(db, "demandesRetraitParrainage"))
+        const [users, toutesDemandes, tousMatches, retraitsParrainage] = await Promise.all([
+            lectureSecurisee("users", {}),
+            lectureSecurisee("contributionRequests", {}),
+            lectureSecurisee("jumelages", {}),
+            lectureSecurisee("demandesRetraitParrainage", {})
         ]);
-
-        const users = resultats[0].val() || {};
-        const toutesDemandes = resultats[1].val() || {};
-        const tousMatches = resultats[2].val() || {};
-        const retraitsParrainage = resultats[3].val() || {};
 
         for (const [uid, u] of Object.entries(users)) {
             if (u?.numeroReception) cacheNumerosReception[uid] = u.numeroReception;
@@ -3023,7 +3051,7 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
     } catch (error) {
 
-        console.error("Erreur moteur :", error);
+        console.warn("Moteur jumelage :", error?.message || error);
 
     } finally {
 
@@ -3031,7 +3059,7 @@ async function verifierEtDeclencherJumelagesGlobal() {
             try {
                 await libererVerrou(token);
             } catch (error) {
-                console.error("Erreur de libération du verrou :", error);
+                console.warn("Libération verrou :", error?.message || error);
             }
         }
 
@@ -3778,7 +3806,6 @@ window.refuserReception = async function(matchId) {
                 }
             }
 
-            // Recalcul propre de la réserve du bénéficiaire pour ce jumelage
             if (match.demandeBenefId) {
                 const cheminBenef = match.typeDemande === "retrait_parrainage"
                     ? `demandesRetraitParrainage/${currentUserUid}/${match.demandeBenefId}`
@@ -3986,7 +4013,7 @@ window.ouvrirChat = function(uid, nom) {
                 try {
                     await update(ref(db), misesAJour);
                 } catch (error) {
-                    console.error("Erreur marquage messages lus :", error);
+                    console.warn("Marquage messages lus :", error?.message || error);
                 }
 
             }
@@ -4497,6 +4524,7 @@ async function afficherJumelages(matches) {
 
     const token = ++renderJumelagesToken;
     const container = $("jumelagesActifsContainer");
+    if (!container) return;
 
     const actifs = matches
         .filter(m =>
@@ -4699,7 +4727,7 @@ async function synchroniserProgressionParrain(demandes) {
             }
         });
     } catch (e) {
-        console.error("Progression non transmise au parrain :", e);
+        console.warn("Progression non transmise au parrain :", e?.message || e);
     }
 }
 
@@ -4707,6 +4735,7 @@ function afficherHistorique(demandes) {
     synchroniserProgressionParrain(demandes);
 
     const container = $("historique");
+    if (!container) return;
 
     const liste = Object.entries(demandes || {})
         .map(([id, d]) => ({ ...d, id }))
@@ -4954,6 +4983,7 @@ function actualiserStatistiques(demandes, matches) {
 function afficherRetraitsParrainage(data) {
 
     const conteneur = $("retraitsParrainageContainer");
+    if (!conteneur) return;
 
     const liste = Object.values(data || {})
         .filter(Boolean)
@@ -5026,6 +5056,9 @@ onAuthStateChanged(auth, user => {
 
     ecouteursActifs = true;
 
+    // Sort immédiatement de l'état "Chargement..."
+    initialiserEtatVisuelParDefaut();
+
     surveillerCompte(user.uid);
     surveillerMessages(user.uid);
     surveillerGroupe(user.uid);
@@ -5036,7 +5069,7 @@ onAuthStateChanged(auth, user => {
 
         snapshot => {
 
-            demandesUtilisateur = snapshot.val() || {};
+            demandesUtilisateur = snapshot.exists() ? (snapshot.val() || {}) : {};
 
             verifierContributionEnProgression(demandesUtilisateur);
             actualiserAvisPaiement();
@@ -5050,7 +5083,8 @@ onAuthStateChanged(auth, user => {
         },
 
         error => {
-            console.error("Erreur contributions personnelles :", error);
+            console.warn("Contributions personnelles :", error?.message || error);
+            afficherHistorique({});
         }
     );
 
@@ -5059,7 +5093,7 @@ onAuthStateChanged(auth, user => {
 
         snapshot => {
 
-            matchesUtilisateur = snapshot.val() || {};
+            matchesUtilisateur = snapshot.exists() ? (snapshot.val() || {}) : {};
 
             actualiserAvisPaiement();
             actualiserStatistiques(demandesUtilisateur, matchesUtilisateur);
@@ -5071,7 +5105,8 @@ onAuthStateChanged(auth, user => {
         },
 
         error => {
-            console.error("Erreur jumelages personnels :", error);
+            console.warn("Jumelages personnels :", error?.message || error);
+            afficherJumelages([]);
         }
     );
 
@@ -5079,11 +5114,12 @@ onAuthStateChanged(auth, user => {
         ref(db, `demandesRetraitParrainage/${user.uid}`),
 
         snapshot => {
-            afficherRetraitsParrainage(snapshot.val());
+            afficherRetraitsParrainage(snapshot.exists() ? snapshot.val() : {});
         },
 
         error => {
-            console.error("Erreur retraits parrainage :", error);
+            console.warn("Retraits parrainage :", error?.message || error);
+            afficherRetraitsParrainage({});
         }
     );
 
@@ -5096,7 +5132,7 @@ onAuthStateChanged(auth, user => {
         },
 
         error => {
-            console.error("Erreur écoute globale des contributions :", error);
+            console.warn("Écoute globale contributions :", error?.message || error);
         }
     );
 
@@ -5109,7 +5145,7 @@ onAuthStateChanged(auth, user => {
         },
 
         error => {
-            console.error("Erreur écoute globale des jumelages :", error);
+            console.warn("Écoute globale jumelages :", error?.message || error);
         }
     );
 
