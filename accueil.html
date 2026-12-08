@@ -1682,6 +1682,7 @@ let ecouteChat = null;
 let ecouteCompte = null;
 let ecouteMessagesNotifications = null;
 let ecouteGroupeNotifications = null;
+let ecouteAlertesUtilisateur = null;
 
 let nombreMessagesNonLus = 0;
 let compteurMessagesPrecedent = 0;
@@ -1818,7 +1819,7 @@ $("navContribuer").addEventListener("click", event => {
 });
 
 
-/* NOTIFICATIONS GÉNÉRALES */
+/* NOTIFICATIONS GÉNÉRALES + SURVEILLANCE FIREBASE */
 
 function afficherNotification(message, identifiant = "") {
 
@@ -1850,6 +1851,42 @@ function afficherNotification(message, identifiant = "") {
     while (zone.children.length > 50) {
         zone.lastElementChild.remove();
     }
+}
+
+async function envoyerNotificationUtilisateur(cibleUid, message, type = "alerte") {
+    if (!cibleUid || !message) return;
+    const notifRef = push(ref(db, `notifications/${cibleUid}`));
+    await set(notifRef, {
+        id: notifRef.key,
+        message,
+        type,
+        date: Date.now()
+    });
+}
+
+function surveillerNotificationsUtilisateur(uid) {
+    if (ecouteAlertesUtilisateur) {
+        ecouteAlertesUtilisateur();
+        ecouteAlertesUtilisateur = null;
+    }
+
+    ecouteAlertesUtilisateur = onValue(
+        ref(db, `notifications/${uid}`),
+        snapshot => {
+            const items = snapshot.val() || {};
+            const tries = Object.entries(items)
+                .map(([id, n]) => ({ id, ...n }))
+                .sort((a, b) => nombre(a.date) - nombre(b.date));
+
+            for (const n of tries) {
+                if (!n?.message) continue;
+                afficherNotification(n.message, "db_notif_" + n.id);
+            }
+        },
+        error => {
+            console.error("Erreur surveillance notifications utilisateur :", error);
+        }
+    );
 }
 
 
@@ -2038,6 +2075,7 @@ $("btnDeconnexion").addEventListener("click", async () => {
         if (ecouteCompte) { ecouteCompte(); ecouteCompte = null; }
         if (ecouteMessagesNotifications) { ecouteMessagesNotifications(); ecouteMessagesNotifications = null; }
         if (ecouteGroupeNotifications) { ecouteGroupeNotifications(); ecouteGroupeNotifications = null; }
+        if (ecouteAlertesUtilisateur) { ecouteAlertesUtilisateur(); ecouteAlertesUtilisateur = null; }
         await signOut(auth);
         window.location.replace("index.html");
     } catch (error) {
@@ -2383,11 +2421,6 @@ function calculerGain(req) {
 
 }
 
-/**
- * Calcule l'état réel d'une demande bénéficiaire en s'appuyant sur tous les jumelages
- * enregistrés pour cette demande afin d'éviter qu'un bénéficiaire ayant déjà reçu/réservé
- * son dû (ex: 10 000 F) reçoive encore un autre jumelage de 10 000 F.
- */
 function calculerEtatReelBeneficiaire(benefUid, demandeId, req, tousMatches) {
     const gainTotal = calculerGain(req);
     const recuEnregistre = nombre(req.montantRecu);
@@ -2420,8 +2453,6 @@ function calculerEtatReelBeneficiaire(benefUid, demandeId, req, tousMatches) {
     }
 
     const recuReel = Math.max(recuEnregistre, confirmeMatches);
-    // La réserve ne doit compter que les jumelages non encore confirmés,
-    // tout en restant cohérente avec gainTotal - recuReel.
     const reserveReelle = Math.min(
         Math.max(0, gainTotal - recuReel),
         Math.max(reserveActiveMatches, nombre(req.montantReserve))
@@ -2437,9 +2468,6 @@ function calculerEtatReelBeneficiaire(benefUid, demandeId, req, tousMatches) {
     };
 }
 
-/**
- * Calcule le budget réel restant à affecter pour un payeur sur une demande donnée.
- */
 function calculerBudgetReelPayeur(payeurUid, demandeId, req, tousMatches) {
     const montantInitial = nombre(req.montantInitial || req.montant);
     if (montantInitial <= 0) return 0;
@@ -2613,7 +2641,6 @@ function appliquerExpirationEtBlocageAutomatique({
 
     });
 
-    // Recalcul propre des réserves bénéficiaires après expiration
     for (const cle of demandesBenefImpactees) {
         const [benefUid, demandeId, typeDemande] = cle.split("::");
         const donneesBenef = typeDemande === "retrait_parrainage"
@@ -2903,15 +2930,12 @@ async function verifierEtDeclencherJumelagesGlobal() {
                 const disponible = nombre(benef.resteDisponible);
                 if (disponible <= 0) continue;
 
-                // Plafonnement strict : jamais plus que le budget restant du payeur
-                // et jamais plus que le reste exact à recevoir du bénéficiaire.
                 const montantPaiement = Math.min(budget, disponible);
                 if (montantPaiement <= 0) continue;
 
                 const nouvelleReserve = nombre(benef.montantReserve) + montantPaiement;
                 const totalEngageBenef = nombre(benef.montantRecu) + nouvelleReserve;
 
-                // Sécurité anti-dépassement : le bénéficiaire ne peut jamais dépasser gainCalcule
                 if (totalEngageBenef > benef.gainCalcule) {
                     continue;
                 }
@@ -2935,6 +2959,8 @@ async function verifierEtDeclencherJumelagesGlobal() {
                     demandeBenefId: benef.demandeId,
                     typeDemande: benef.typeDemande || "contribution",
                     statut: "en_cours_paiement",
+                    nombreRefusReception: 0,
+                    nombreDeclarationsDepot: 0,
                     dateJumelage: maintenant,
                     limitePaiement: limite
                 };
@@ -3219,10 +3245,13 @@ window.declarerDepot = async function(matchId) {
                     return;
                 }
 
+                const nbDeclarations = nombre(actuel.nombreDeclarationsDepot) + 1;
+
                 return {
                     ...actuel,
-                    statut:"paiement_declare",
-                    dateDeclarationPaiement:maintenant,
+                    statut: "paiement_declare",
+                    dateDeclarationPaiement: maintenant,
+                    nombreDeclarationsDepot: nbDeclarations,
                     ...(donneesPreuve || {})
                 };
 
@@ -3239,10 +3268,12 @@ window.declarerDepot = async function(matchId) {
 
 
         const match = resultat.snapshot.val();
+        const nbDeclarations = nombre(match.nombreDeclarationsDepot);
 
         const updateBenef = {
-            statut:"paiement_declare",
-            dateDeclarationPaiement:maintenant,
+            statut: "paiement_declare",
+            dateDeclarationPaiement: maintenant,
+            nombreDeclarationsDepot: nbDeclarations,
             ...(donneesPreuve || {})
         };
 
@@ -3271,7 +3302,7 @@ window.declarerDepot = async function(matchId) {
 
         afficherNotification(
             "Votre déclaration de dépôt a été enregistrée.",
-            "depot_" + matchId
+            "depot_" + matchId + "_" + nbDeclarations
         );
 
         alert(
@@ -3609,7 +3640,9 @@ window.confirmerBienRecu = async function(matchId) {
 };
 
 
-/* LE BÉNÉFICIAIRE SIGNALE UN PAIEMENT NON REÇU */
+/* LE BÉNÉFICIAIRE SIGNALE UN PAIEMENT NON REÇU
+   - 1er refus : avertit le contributeur par notification et repasse en attente de dépôt.
+   - Si le contributeur déclare à nouveau son dépôt (2e fois ou après refus) et que le bénéficiaire clique encore sur "Je n'ai pas reçu" : bloque automatiquement le compte du contributeur. */
 
 window.refuserReception = async function(matchId) {
 
@@ -3620,6 +3653,14 @@ window.refuserReception = async function(matchId) {
         return;
     }
 
+    const matchActuel = matchesUtilisateur[matchId];
+    const dejaRefuseUneFois = nombre(matchActuel?.nombreRefusReception) >= 1;
+    const redéclareApresRefus = dejaRefuseUneFois && nombre(matchActuel?.nombreDeclarationsDepot) >= 2;
+
+    const messageConfirmation = redéclareApresRefus
+        ? "Le contributeur a déjà redéclaré son dépôt après un premier signalement. Confirmer que vous n'avez toujours pas reçu l'argent ? Cela bloquera automatiquement le compte du contributeur."
+        : "Confirmer que vous n'avez pas reçu ce paiement ? Le contributeur sera averti et devra vérifier son transfert.";
+
     const motif = prompt(
         "Pourquoi n'avez-vous pas reçu le paiement ? (facultatif)",
         ""
@@ -3627,7 +3668,7 @@ window.refuserReception = async function(matchId) {
 
     if (motif === null) return;
 
-    if (!confirm("Confirmer que vous n'avez pas reçu ce paiement ? Le payeur devra vérifier et redéclarer son dépôt.")) {
+    if (!confirm(messageConfirmation)) {
         return;
     }
 
@@ -3652,9 +3693,15 @@ window.refuserReception = async function(matchId) {
                     return;
                 }
 
+                const ancienRefus = nombre(actuel.nombreRefusReception);
+                const nouveauRefus = ancienRefus + 1;
+                const nbDeclarations = nombre(actuel.nombreDeclarationsDepot);
+                const doitBloquerPayeur = nouveauRefus >= 2 && nbDeclarations >= 2;
+
                 return {
                     ...actuel,
-                    statut: "en_cours_paiement",
+                    statut: doitBloquerPayeur ? "expire" : "en_cours_paiement",
+                    nombreRefusReception: nouveauRefus,
                     motifRefus: motifFinal,
                     dateRefus: maintenant,
                     limitePaiement: nouvelleLimite
@@ -3671,20 +3718,128 @@ window.refuserReception = async function(matchId) {
         }
 
         const match = resultat.snapshot.val();
+        const payeurUid = match.payeurUid;
+        const nouveauRefus = nombre(match.nombreRefusReception);
+        const nbDeclarations = nombre(match.nombreDeclarationsDepot);
+        const doitBloquerPayeur = nouveauRefus >= 2 && nbDeclarations >= 2;
+
+        if (doitBloquerPayeur && payeurUid) {
+            const motifBlocage = "Blocage automatique : le bénéficiaire a signalé deux fois ne pas avoir reçu le paiement malgré une nouvelle déclaration de dépôt.";
+
+            const [payeurSnap, demandesPayeurSnap, matchesPayeurSnap] = await Promise.all([
+                get(ref(db, `users/${payeurUid}`)),
+                get(ref(db, `contributionRequests/${payeurUid}`)),
+                get(ref(db, `jumelages/${payeurUid}`))
+            ]);
+
+            const userPayeur = payeurSnap.val() || {};
+            const demandesPayeur = demandesPayeurSnap.val() || {};
+            const matchesPayeur = matchesPayeurSnap.val() || {};
+
+            const updates = {
+                [`users/${payeurUid}/statut`]: "bloque",
+                [`users/${payeurUid}/motifBlocage`]: motifBlocage,
+                [`users/${payeurUid}/dateBlocageAuto`]: maintenant,
+                [`system/comptesBloques/${payeurUid}`]: {
+                    dateBlocage: maintenant,
+                    motif: motifBlocage,
+                    bloquePar: "double_refus_reception"
+                },
+                [`system/historiqueBlocages/${payeurUid}/${maintenant}`]: {
+                    dateBlocage: maintenant,
+                    motif: motifBlocage,
+                    nom: userPayeur.nom || userPayeur.fullName || "Membre",
+                    bloquePar: "double_refus_reception"
+                },
+                [`jumelages/${currentUserUid}/${matchId}/statut`]: "expire",
+                [`jumelages/${currentUserUid}/${matchId}/nombreRefusReception`]: nouveauRefus,
+                [`jumelages/${currentUserUid}/${matchId}/motifRefus`]: motifFinal,
+                [`jumelages/${currentUserUid}/${matchId}/dateRefus`]: maintenant
+            };
+
+            for (const [mId, m] of Object.entries(matchesPayeur)) {
+                if (!m || ["confirme", "expire", "annule"].includes(m.statut)) continue;
+                updates[`jumelages/${payeurUid}/${mId}/statut`] = "expire";
+                updates[`jumelages/${payeurUid}/${mId}/nombreRefusReception`] = mId === matchId ? nouveauRefus : nombre(m.nombreRefusReception);
+                updates[`jumelages/${payeurUid}/${mId}/motifRefus`] = mId === matchId ? motifFinal : (m.motifRefus || "");
+                updates[`jumelages/${payeurUid}/${mId}/dateRefus`] = maintenant;
+                if (m.beneficiaireUid) {
+                    updates[`jumelages/${m.beneficiaireUid}/${mId}/statut`] = "expire";
+                }
+            }
+
+            for (const [dId, d] of Object.entries(demandesPayeur)) {
+                if (!d || estAnnule(d) || d.statut === "termine") continue;
+                if (["en_attente_jumelage", "jumelage_partiel", "en_attente_confirmation", "en_attente_verification", "en_attente_validation"].includes(d.statut)) {
+                    updates[`contributionRequests/${payeurUid}/${dId}/statut`] = "annule";
+                    updates[`contributionRequests/${payeurUid}/${dId}/montantRestant`] = 0;
+                    updates[`contributionRequests/${payeurUid}/${dId}/motifAnnulation`] = motifBlocage;
+                    updates[`contributionRequests/${payeurUid}/${dId}/dateAnnulation`]: maintenant;
+                }
+            }
+
+            // Recalcul propre de la réserve du bénéficiaire pour ce jumelage
+            if (match.demandeBenefId) {
+                const cheminBenef = match.typeDemande === "retrait_parrainage"
+                    ? `demandesRetraitParrainage/${currentUserUid}/${match.demandeBenefId}`
+                    : `contributionRequests/${currentUserUid}/${match.demandeBenefId}`;
+                const benefSnap = await get(ref(db, cheminBenef));
+                if (benefSnap.exists()) {
+                    const b = benefSnap.val();
+                    const montantMatch = nombre(match.montantPaiement || match.montant);
+                    const nouvelleReserve = Math.max(0, nombre(b.montantReserve) - montantMatch);
+                    const gain = calculerGain(b);
+                    const recu = nombre(b.montantRecu);
+                    updates[`${cheminBenef}/montantReserve`] = nouvelleReserve;
+                    updates[`${cheminBenef}/montantRestantBeneficiaire`] = Math.max(0, gain - recu - nouvelleReserve);
+                }
+            }
+
+            await update(ref(db), updates);
+
+            await Promise.allSettled([
+                envoyerNotificationUtilisateur(
+                    payeurUid,
+                    `Alerte & blocage : le bénéficiaire a signalé une 2e fois ne pas avoir reçu le paiement de ${formatCFA(match.montantPaiement || match.montant)}. Votre compte a été bloqué automatiquement.`,
+                    "blocage_double_refus"
+                ),
+                envoyerNotificationUtilisateur(
+                    currentUserUid,
+                    `Le compte du contributeur (${match.payeurNom || "Membre"}) a été bloqué automatiquement après un 2e signalement de non-réception.`,
+                    "confirmation_blocage_payeur"
+                )
+            ]);
+
+            afficherNotification(
+                "2e signalement enregistré : le compte du contributeur a été bloqué automatiquement.",
+                "blocage_refus_" + matchId
+            );
+
+            alert("Le compte du contributeur a été bloqué automatiquement suite au 2e signalement de non-réception.");
+            programmerMoteur();
+            return;
+        }
 
         await update(ref(db), {
-            [`jumelages/${match.payeurUid}/${matchId}/statut`]: "en_cours_paiement",
-            [`jumelages/${match.payeurUid}/${matchId}/motifRefus`]: motifFinal,
-            [`jumelages/${match.payeurUid}/${matchId}/dateRefus`]: maintenant,
-            [`jumelages/${match.payeurUid}/${matchId}/limitePaiement`]: nouvelleLimite
+            [`jumelages/${payeurUid}/${matchId}/statut`]: "en_cours_paiement",
+            [`jumelages/${payeurUid}/${matchId}/nombreRefusReception`]: nouveauRefus,
+            [`jumelages/${payeurUid}/${matchId}/motifRefus`]: motifFinal,
+            [`jumelages/${payeurUid}/${matchId}/dateRefus`]: maintenant,
+            [`jumelages/${payeurUid}/${matchId}/limitePaiement`]: nouvelleLimite
         });
 
-        afficherNotification(
-            "Vous avez signalé un paiement non reçu. Le payeur a été prévenu.",
-            "refus_" + matchId
+        await envoyerNotificationUtilisateur(
+            payeurUid,
+            `Avertissement : le bénéficiaire (${match.beneficiaireNom || "Membre"}) indique n'avoir pas reçu le paiement de ${formatCFA(match.montantPaiement || match.montant)} (${motifFinal}). Vérifiez votre dépôt avant de redéclarer : un 2e signalement après une nouvelle déclaration bloquera automatiquement votre compte.`,
+            "avertissement_refus_reception"
         );
 
-        alert("Le payeur a été informé qu'il n'a pas été reçu. Il devra vérifier son transfert et redéclarer son dépôt.");
+        afficherNotification(
+            "Vous avez signalé un paiement non reçu. Le contributeur a reçu une notification d'avertissement.",
+            "refus_" + matchId + "_" + nouveauRefus
+        );
+
+        alert("Le contributeur a été averti par notification qu'il n'a pas été reçu. Il devra vérifier son transfert avant de redéclarer.");
 
     } catch (error) {
 
@@ -4123,6 +4278,7 @@ function construireCarteJumelage(match, maintenant) {
     const montant = nombre(match.montantPaiement || match.montant);
     const dateLimite = nombre(match.limitePaiement);
     const delaiDepasse = dateLimite > 0 && maintenant > dateLimite;
+    const nbRefus = nombre(match.nombreRefusReception);
 
     if (match.role === "payeur") {
         const nom = match.beneficiaireNom || "Membre";
@@ -4187,8 +4343,8 @@ function construireCarteJumelage(match, maintenant) {
                     <div class="payment-refused">
                         <i class="fa-solid fa-circle-exclamation"></i>
                         <div>
-                            <strong>Paiement non reçu par le bénéficiaire</strong>
-                            <span>${echapper(match.motifRefus)}. Vérifiez votre transfert puis redéclarez le dépôt.</span>
+                            <strong>Paiement non reçu par le bénéficiaire (${nbRefus}x)</strong>
+                            <span>${echapper(match.motifRefus)}. Attention : si vous redéclarez le dépôt et que le bénéficiaire signale encore ne pas l'avoir reçu, votre compte sera bloqué automatiquement.</span>
                         </div>
                     </div>
                 `
@@ -4294,7 +4450,7 @@ function construireCarteJumelage(match, maintenant) {
                 ? `
                     <div class="payment-declared">
                         <i class="fa-solid fa-bell"></i>
-                        Le payeur déclare avoir effectué le dépôt. Vérifiez avant de confirmer.
+                        Le payeur déclare avoir effectué le dépôt${nbRefus > 0 ? " (nouvelle déclaration après signalement)" : ""}. Vérifiez avant de confirmer.
                     </div>
 
                     <div class="actions-reception">
@@ -4873,6 +5029,7 @@ onAuthStateChanged(auth, user => {
     surveillerCompte(user.uid);
     surveillerMessages(user.uid);
     surveillerGroupe(user.uid);
+    surveillerNotificationsUtilisateur(user.uid);
 
     onValue(
         ref(db, `contributionRequests/${user.uid}`),
