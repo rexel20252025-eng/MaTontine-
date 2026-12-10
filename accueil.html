@@ -2991,7 +2991,7 @@ function programmerMoteur() {
 
     moteurDebounce = setTimeout(() => {
         verifierEtDeclencherJumelagesGlobal();
-    }, 180);
+    }, 250);
 
 }
 
@@ -4618,7 +4618,9 @@ function afficherHistorique(demandes) {
         const recu = nombre(d.montantRecu);
         const reserve = nombre(d.montantReserve);
         const gain = calculerGain(d);
-        const reste = Math.max(0, gain - recu);
+        const resteAvantReserve = Math.max(0, gain - recu);
+        const resteDisponible = Math.max(0, gain - recu - reserve);
+        const budgetRestant = nombre(d.montantRestant);
         const dateFin = nombre(d.dateFinCycle);
         const cycleActif = d.statut === "en_cours" && dateFin > 0;
 
@@ -4666,21 +4668,21 @@ function afficherHistorique(demandes) {
             }
 
             ${
-                reste > 0 && (recu > 0 || reserve > 0)
+                resteAvantReserve > 0 && (recu > 0 || reserve > 0)
                 ? `
                     <p style="color:#ffb86b;font-size:12px;margin-top:7px">
-                        Reste à recevoir : ${formatF(Math.max(0, gain - recu - reserve))}
+                        Reste à recevoir : ${formatF(resteDisponible)}
                     </p>
                 `
                 : ""
             }
 
             ${
-                nombre(d.montantRestant) > 0
+                budgetRestant > 0 && resteDisponible > 0
                 ? `
                     <p style="color:var(--gold);font-size:12px;margin-top:7px">
                         Budget restant à attribuer :
-                        ${formatF(d.montantRestant)}
+                        ${formatF(budgetRestant)}
                     </p>
                 `
                 : ""
@@ -4980,7 +4982,7 @@ onAuthStateChanged(auth, user => {
     moteurTimer = setInterval(() => {
         synchroniserEtBloquerJumelagesExpiresNonBloques();
         programmerMoteur();
-    }, 2500);
+    }, 5000);
 
     demarrerCompteCycles();
 
