@@ -135,10 +135,10 @@ nav a span { display: block; overflow: hidden; text-overflow: ellipsis; white-sp
 <div class="amounts-grid" id="amountsGrid"></div>
 
 <div class="summary-box">
-    <div class="summary-row"><span>Montant investi :</span><strong id="displayInvest">5 000 F CFA</strong></div>
+    <div class="summary-row"><span>Montant investi :</span><strong id="displayInvest">10 000 F CFA</strong></div>
     <div class="summary-row"><span>Cycle choisi :</span><strong id="displayCycle">15 jours (+65%)</strong></div>
-    <div class="summary-row"><span>Bénéfice net :</span><strong id="displayProfit" style="color:#70e085;">+ 3 250 F CFA</strong></div>
-    <div class="summary-total"><span>Total à recevoir :</span><h2 id="displayTotal">8 250 F CFA</h2></div>
+    <div class="summary-row"><span>Bénéfice net :</span><strong id="displayProfit" style="color:#70e085;">+ 6 500 F CFA</strong></div>
+    <div class="summary-total"><span>Total à recevoir :</span><h2 id="displayTotal">16 500 F CFA</h2></div>
     <button class="btn-submit" id="btnLancerContribution">Lancer la contribution</button>
 </div>
 
@@ -180,8 +180,8 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
 
-const montantsDisponibles = [5000, 10000, 20000, 30000, 50000, 70000, 100000, 150000, 200000, 300000, 350000, 400000, 500000, 600000];
-let selectedAmount = 5000;
+const montantsDisponibles = [10000, 20000, 30000, 50000, 70000, 100000, 150000, 200000, 300000, 350000, 400000, 500000, 600000];
+let selectedAmount = 10000;
 let selectedDays = 15;
 let selectedRate = 65;
 let currentUser = null;
