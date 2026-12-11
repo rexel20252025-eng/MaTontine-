@@ -1747,7 +1747,6 @@ function normaliserTousMatches(tousMatches) {
                 const existant = mapMatches.get(id);
                 existant.copies[uid] = m;
 
-                // Priorité des statuts finaux ou plus avancés pour garantir la cohérence
                 const priorite = {
                     confirme: 5,
                     expire: 4,
@@ -2299,6 +2298,7 @@ async function verifierCyclesTermines(demandes) {
 
     try {
         await update(ref(db), updates);
+        programmerMoteur();
     } catch (error) {
         console.error("Erreur de mise à jour du cycle :", error);
     } finally {
@@ -2419,7 +2419,6 @@ function calculerEtatReelBeneficiaire(benefUid, demandeId, req, mapMatches) {
         }
     }
 
-    // Si aucun jumelage n'existe encore mais que l'admin a crédité un montantRecu manuel
     const recuReel = totalMatchesActifsOuConfirmes > 0
         ? Math.min(gainTotal, confirmeMatches)
         : Math.min(gainTotal, nombre(req.montantRecu));
@@ -2502,12 +2501,10 @@ function reconcilierEtSynchroniserTout({
     const payeursABloquer = new Set();
     const beneficiairesRejumeles = [];
 
-    // 1. Synchroniser les statuts des deux côtés de chaque jumelage + détecter expirations 24h
     for (const m of mapMatches.values()) {
         const payeurUid = m.payeurUid;
         const benefUid = m.beneficiaireUid;
 
-        // Resynchroniser si la copie payeur et la copie receveur ont divergé
         if (payeurUid && m.copies[payeurUid] && m.copies[payeurUid].statut !== m.statut) {
             updates[`jumelages/${payeurUid}/${m.id}/statut`] = m.statut;
         }
@@ -2539,7 +2536,6 @@ function reconcilierEtSynchroniserTout({
         }
     }
 
-    // 2. Appliquer le blocage automatique des payeurs défaillants
     payeursABloquer.forEach(payeurUid => {
         const userPayeur = users[payeurUid] || {};
         const motifSysteme = "Paiement non effectué dans le délai de 24 h.";
@@ -2592,14 +2588,12 @@ function reconcilierEtSynchroniserTout({
         }
     });
 
-    // 3. Recalculer et réparer toutes les demandes de contribution (payeur ET bénéficiaire)
     for (const [uid, liste] of Object.entries(toutesDemandes || {})) {
         for (const [demandeId, req] of Object.entries(liste || {})) {
             if (!req || estAnnule(req) || req.statut === "termine") continue;
 
             const chemin = `contributionRequests/${uid}/${demandeId}`;
 
-            // A. Phase payeur (avant le début du cycle)
             if (["en_attente_jumelage", "jumelage_partiel", "en_attente_confirmation"].includes(req.statut)) {
                 const etatPayeur = calculerEtatReelPayeur(uid, demandeId, req, mapMatches);
 
@@ -2616,7 +2610,6 @@ function reconcilierEtSynchroniserTout({
                     updates[`${chemin}/montantRestant`] = etatPayeur.budgetDisponible;
                 }
 
-                // Déterminer le statut exact du payeur selon la réalité des jumelages partiels
                 let statutPayeurAttendu = req.statut;
                 if (etatPayeur.budgetDisponible <= 0 && etatPayeur.nbMatchesActifs === 0 && etatPayeur.confirmeReel >= etatPayeur.montantInitial && etatPayeur.montantInitial > 0) {
                     const jours = dureeCycle(req);
@@ -2643,7 +2636,6 @@ function reconcilierEtSynchroniserTout({
                 }
             }
 
-            // B. Phase bénéficiaire (réception des gains)
             const statutsBeneficiaires = [
                 "en_attente_reception",
                 "attente_beneficiaire",
@@ -2673,7 +2665,6 @@ function reconcilierEtSynchroniserTout({
                         updates[`${chemin}/montantRestantBeneficiaire`] = etatBenef.resteDisponible;
                     }
 
-                    // Si 100 % du gain a été confirmé reçu
                     if (etatBenef.recuReel >= etatBenef.gainTotal && etatBenef.reserveReelle === 0) {
                         if (req.statut === "en_attente_reception_benefices") {
                             req.statut = "termine";
@@ -2696,7 +2687,6 @@ function reconcilierEtSynchroniserTout({
         }
     }
 
-    // 4. Recalculer et réparer les retraits de parrainage
     for (const [uid, liste] of Object.entries(retraitsParrainage || {})) {
         for (const [demandeId, r] of Object.entries(liste || {})) {
             if (!r || estAnnule(r) || ["termine", "confirme"].includes(r.statut)) continue;
@@ -2737,7 +2727,7 @@ function reconcilierEtSynchroniserTout({
 }
 
 
-/* MOTEUR DE JUMELAGE AUTOMATIQUE */
+/* MOTEUR DE JUMELAGE AUTOMATIQUE FRACTIONNÉ ET IMMÉDIAT */
 
 async function creerCommissionParrainage({ filleulUid, filleulNom, parrainUid, demandeId, montant, numeroCycle }) {
 
@@ -2811,7 +2801,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
         const maintenant = Date.now();
         const mapMatches = normaliserTousMatches(tousMatches);
 
-        // Étape 1 : Réconcilier tous les calculs partiels, expirations 24h et statuts
         const { updates: updatesReconciliation, beneficiairesRejumeles } =
             reconcilierEtSynchroniserTout({
                 users,
@@ -2837,7 +2826,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
             return;
         }
 
-        // Étape 2 : Collecter les payeurs avec budget exact disponible et les bénéficiaires avec reste exact
         const payeurs = [];
         const beneficiaires = [];
 
@@ -2869,11 +2857,11 @@ async function verifierEtDeclencherJumelagesGlobal() {
                 }
 
                 const statutsBeneficiaires = [
+                    "en_attente_reception_benefices",
                     "en_attente_reception",
                     "attente_beneficiaire",
                     "paiement_partiel",
-                    "en_cours_paiement",
-                    "en_attente_reception_benefices"
+                    "en_cours_paiement"
                 ];
 
                 if (statutsBeneficiaires.includes(req.statut)) {
@@ -2890,6 +2878,7 @@ async function verifierEtDeclencherJumelagesGlobal() {
                         item.montantRecu = etat.recuReel;
                         item.montantReserve = etat.reserveReelle;
                         item.resteDisponible = etat.resteDisponible;
+                        item.prioriteBenefice = req.statut === "en_attente_reception_benefices" ? 0 : 1;
                         beneficiaires.push(item);
                     }
                 }
@@ -2918,22 +2907,28 @@ async function verifierEtDeclencherJumelagesGlobal() {
                     gainCalcule: etat.gainTotal,
                     montantRecu: etat.recuReel,
                     montantReserve: etat.reserveReelle,
-                    resteDisponible: etat.resteDisponible
+                    resteDisponible: etat.resteDisponible,
+                    prioriteBenefice: 1
                 });
             }
         }
 
+        // Ordre FIFO : les bénéficiaires en attente de bénéfices passent en priorité, puis par date
         payeurs.sort((a, b) => nombre(a.dateCreation) - nombre(b.dateCreation));
-        beneficiaires.sort((a, b) =>
-            nombre(a.dateCycleTermine || a.dateCreation) -
-            nombre(b.dateCycleTermine || b.dateCreation)
-        );
+        beneficiaires.sort((a, b) => {
+            if (a.prioriteBenefice !== b.prioriteBenefice) {
+                return a.prioriteBenefice - b.prioriteBenefice;
+            }
+            return (
+                nombre(a.dateCycleTermine || a.dateCreation) -
+                nombre(b.dateCycleTermine || b.dateCreation)
+            );
+        });
 
         const updates = { ...updatesReconciliation };
         const limite = maintenant + 24 * 60 * 60 * 1000;
         const commissionsAFaire = [];
 
-        // Étape 3 : Créer les nouveaux jumelages partiels ou complets
         for (const payeur of payeurs) {
             let budget = nombre(payeur.budget);
             if (budget <= 0) continue;
@@ -3483,7 +3478,6 @@ window.confirmerBienRecu = async function(matchId) {
 
 
         if (!benefTransaction.committed) {
-            // Annuler le verrou confirmation_en_cours si la transaction bénéficiaire échoue
             await update(matchRef, { statut: match.statut || "paiement_declare" });
             throw new Error(
                 "Montant non confirmé : vérifiez le gain prévu et le total déjà reçu."
@@ -4715,7 +4709,6 @@ function afficherHistorique(demandes) {
         const gain = calculerGain(d);
         const montantInitial = nombre(d.montantInitial || d.montant);
 
-        // Recalcul direct à partir des jumelages de l'utilisateur pour un affichage toujours juste
         const matchesBenef = mesMatches.filter(m =>
             m &&
             m.role === "receveur" &&
