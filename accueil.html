@@ -150,34 +150,6 @@ header {
     font-size:13px;
 }
 
-.reset-counter-btn {
-    width:100%;
-    margin-top:14px;
-    padding:12px 14px;
-    border-radius:12px;
-    border:1px solid rgba(228,185,93,.55);
-    background:linear-gradient(135deg,#2d2210,#171209);
-    color:var(--gold-light);
-    font-size:12px;
-    font-weight:700;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    gap:8px;
-    cursor:pointer;
-    transition:transform .15s ease, box-shadow .15s ease;
-}
-
-.reset-counter-btn:hover:not(:disabled) {
-    transform:translateY(-1px);
-    box-shadow:0 6px 18px rgba(228,185,93,.18);
-}
-
-.reset-counter-btn:disabled {
-    opacity:.5;
-    cursor:not-allowed;
-}
-
 .balance-card {
     background:linear-gradient(135deg,#3a2b12,#1d160a,#120e07);
     border:1px solid #7a5f2c;
@@ -1352,11 +1324,6 @@ nav a span {
         <p>Contactez l'administration pour demander un déblocage.</p>
     </div>
 
-    <button type="button" id="btnSupprimerCompteur" class="reset-counter-btn" onclick="supprimerCompteurEtReinitialiser()">
-        <i class="fa-solid fa-rotate-left"></i>
-        Supprimer le compteur &amp; remettre les places en attente
-    </button>
-
     <div class="balance-card">
         <div class="balance-grid">
             <div class="balance-item">
@@ -1670,6 +1637,11 @@ const preuvesEnAttenteParMatch = {};
 const cacheNumerosReception = {};
 
 let compteurActif = true;
+let synchroCompteurEnCours = false;
+let dernierResetAutoStamp = 0;
+let ecouteCompteur = null;
+let ecouteCompteurSupprime = null;
+
 let moteurEnCours = false;
 let moteurRelanceDemandee = false;
 let moteurDebounce = null;
@@ -1865,47 +1837,29 @@ async function bloquerContributeurAutomatiquement(payeurUid, motif, bloquePar = 
 }
 
 
-/* SUPPRESSION DU COMPTEUR : ANNULER TOUS LES JUMELAGES & REMETTRE LES PLACES EN ATTENTE */
+/* SYNCHRONISATION AUTOMATIQUE LORSQUE LE COMPTEUR EST SUPPRIMÉ EN BASE */
 
-async function annulerTousJumelagesEtReinitialiserPlaces({
-    inclureConfirmes = false,
-    supprimerNoeudCompteurFirebase = true
-} = {}) {
+async function synchroniserSuppressionCompteurAutomatique(eventKey = "compteur_supprime") {
     if (!currentUserUid) return;
 
-    if (moteurEnCours) {
-        alert("Une opération de jumelage est en cours, réessayez dans 2 secondes.");
-        return;
-    }
-
-    if (!confirm(
-        "Voulez-vous vraiment supprimer le compteur, annuler tous les jumelages et remettre toutes les places en attente de nouvelles contributions ?"
-    )) {
-        return;
-    }
-
-    const btnReset = $("btnSupprimerCompteur");
-    if (btnReset) btnReset.disabled = true;
-
-    // 1. Arrêter le compteur et mettre en pause le moteur automatique
     compteurActif = false;
     if (cycleTimer) {
         clearInterval(cycleTimer);
         cycleTimer = null;
     }
-    if (moteurTimer) {
-        clearInterval(moteurTimer);
-        moteurTimer = null;
+    if (moteurDebounce) {
+        clearTimeout(moteurDebounce);
+        moteurDebounce = null;
     }
 
-    const token = await prendreVerrou();
-    if (!token) {
-        if (btnReset) btnReset.disabled = false;
-        alert("Le système est occupé, réessayez dans un instant.");
-        return;
-    }
+    if (synchroCompteurEnCours) return;
+    synchroCompteurEnCours = true;
+
+    let token = null;
 
     try {
+        token = await prendreVerrou();
+
         const [demandesSnap, matchesSnap, retraitsSnap] = await Promise.all([
             get(ref(db, "contributionRequests")),
             get(ref(db, "jumelages")),
@@ -1919,16 +1873,9 @@ async function annulerTousJumelagesEtReinitialiserPlaces({
         const maintenant = Date.now();
         const updates = {};
 
-        if (supprimerNoeudCompteurFirebase) {
-            updates["system/compteur"] = null;
-            updates["system/compteurSupprimeAt"] = maintenant;
-        }
-
-        // 2. Annuler tous les jumelages des deux côtés
         for (const m of mapMatches.values()) {
             if (!m) continue;
-            if (!inclureConfirmes && ["confirme", "termine"].includes(m.statut)) continue;
-            if (m.statut === "annule") continue;
+            if (["confirme", "termine", "annule"].includes(m.statut)) continue;
 
             const motifAnnulation = "Compteur supprimé — jumelage annulé et place remise en attente";
 
@@ -1944,7 +1891,6 @@ async function annulerTousJumelagesEtReinitialiserPlaces({
             }
         }
 
-        // 3. Remettre les demandes de contribution comme avant
         for (const [uid, liste] of Object.entries(toutesDemandes)) {
             for (const [demandeId, req] of Object.entries(liste || {})) {
                 if (!req || estAnnule(req) || req.statut === "termine") continue;
@@ -1984,7 +1930,6 @@ async function annulerTousJumelagesEtReinitialiserPlaces({
             }
         }
 
-        // 4. Libérer les réserves sur les retraits de parrainage
         for (const [uid, liste] of Object.entries(retraitsParrainage)) {
             for (const [demandeId, r] of Object.entries(liste || {})) {
                 if (!r || estAnnule(r) || ["termine", "confirme"].includes(r.statut)) continue;
@@ -2002,24 +1947,84 @@ async function annulerTousJumelagesEtReinitialiserPlaces({
             }
         }
 
-        await update(ref(db), updates);
+        if (Object.keys(updates).length > 0) {
+            await update(ref(db), updates);
+        }
 
         afficherNotification(
-            "Le compteur a été supprimé : tous les jumelages ont été annulés et les places remises en attente.",
-            "reset_compteur_" + maintenant
+            "Compteur supprimé : jumelages annulés et places remises en attente.",
+            eventKey
         );
-
-        alert("Compteur supprimé : tous les jumelages ont été annulés et les places sont de nouveau en attente.");
     } catch (error) {
-        console.error("Erreur lors de la réinitialisation :", error);
-        alert("Erreur : " + error.message);
+        console.error("Erreur synchronisation suppression compteur :", error);
     } finally {
-        await libererVerrou(token);
-        if (btnReset) btnReset.disabled = false;
+        if (token) {
+            try {
+                await libererVerrou(token);
+            } catch (e) {
+                console.error("Erreur libération verrou :", e);
+            }
+        }
+        synchroCompteurEnCours = false;
     }
 }
 
-window.supprimerCompteurEtReinitialiser = annulerTousJumelagesEtReinitialiserPlaces;
+function surveillerCompteurBase(uid) {
+    if (ecouteCompteur) {
+        ecouteCompteur();
+        ecouteCompteur = null;
+    }
+    if (ecouteCompteurSupprime) {
+        ecouteCompteurSupprime();
+        ecouteCompteurSupprime = null;
+    }
+
+    let compteurDejaVu = false;
+
+    ecouteCompteur = onValue(
+        ref(db, "system/compteur"),
+        snapshot => {
+            if (snapshot.exists()) {
+                compteurDejaVu = true;
+                compteurActif = true;
+                demarrerCompteCycles();
+                programmerMoteur();
+            } else {
+                compteurActif = false;
+                if (cycleTimer) {
+                    clearInterval(cycleTimer);
+                    cycleTimer = null;
+                }
+                if (compteurDejaVu || Object.keys(matchesUtilisateur || {}).length > 0) {
+                    synchroniserSuppressionCompteurAutomatique("compteur_absent_" + uid);
+                }
+            }
+        },
+        error => {
+            console.error("Erreur écoute compteur :", error);
+        }
+    );
+
+    ecouteCompteurSupprime = onValue(
+        ref(db, "system/compteurSupprimeAt"),
+        snapshot => {
+            const stamp = nombre(snapshot.val());
+            if (!stamp) return;
+            compteurActif = false;
+            if (cycleTimer) {
+                clearInterval(cycleTimer);
+                cycleTimer = null;
+            }
+            if (stamp > dernierResetAutoStamp) {
+                dernierResetAutoStamp = stamp;
+                synchroniserSuppressionCompteurAutomatique("compteur_supprime_" + stamp);
+            }
+        },
+        error => {
+            console.error("Erreur écoute compteurSupprimeAt :", error);
+        }
+    );
+}
 
 
 /* NOTIFICATIONS GÉNÉRALES */
@@ -2246,6 +2251,8 @@ $("btnDeconnexion").addEventListener("click", async () => {
 
     try {
         if (ecouteCompte) { ecouteCompte(); ecouteCompte = null; }
+        if (ecouteCompteur) { ecouteCompteur(); ecouteCompteur = null; }
+        if (ecouteCompteurSupprime) { ecouteCompteurSupprime(); ecouteCompteurSupprime = null; }
         if (ecouteMessagesNotifications) { ecouteMessagesNotifications(); ecouteMessagesNotifications = null; }
         if (ecouteGroupeNotifications) { ecouteGroupeNotifications(); ecouteGroupeNotifications = null; }
         await signOut(auth);
@@ -5265,6 +5272,7 @@ onAuthStateChanged(auth, user => {
     ecouteursActifs = true;
 
     surveillerCompte(user.uid);
+    surveillerCompteurBase(user.uid);
     surveillerMessages(user.uid);
     surveillerGroupe(user.uid);
 
