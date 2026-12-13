@@ -1710,7 +1710,7 @@ function echapper(v) {
 }
 
 function dureeCycle(req) {
-    const valeur = req.cycle || req.dureeJours || req.duree || 0;
+    const valeur = req?.cycle || req?.dureeJours || req?.duree || 0;
     const resultat = String(valeur).match(/\d+/);
     return Number(resultat ? resultat[0] : 0);
 }
@@ -2881,16 +2881,14 @@ function reconcilierEtSynchroniserTout({
 
                 let statutPayeurAttendu = req.statut;
                 if (etatPayeur.budgetDisponible <= 0 && etatPayeur.nbMatchesActifs === 0 && etatPayeur.confirmeReel >= etatPayeur.montantInitial && etatPayeur.montantInitial > 0) {
-                    const jours = dureeCycle(req);
-                    if (jours > 0) {
-                        statutPayeurAttendu = "en_cours";
-                        req.statut = "en_cours";
-                        req.dateDebutCycle = maintenant;
-                        req.dateFinCycle = maintenant + jours * 86400000;
-                        updates[`${chemin}/statut`] = "en_cours";
-                        updates[`${chemin}/dateDebutCycle`] = req.dateDebutCycle;
-                        updates[`${chemin}/dateFinCycle`] = req.dateFinCycle;
-                    }
+                    const jours = dureeCycle(req) || 25;
+                    statutPayeurAttendu = "en_cours";
+                    req.statut = "en_cours";
+                    req.dateDebutCycle = maintenant;
+                    req.dateFinCycle = maintenant + jours * 86400000;
+                    updates[`${chemin}/statut`] = "en_cours";
+                    updates[`${chemin}/dateDebutCycle`] = req.dateDebutCycle;
+                    updates[`${chemin}/dateFinCycle`] = req.dateFinCycle;
                 } else if (etatPayeur.affecteReel === 0) {
                     statutPayeurAttendu = "en_attente_jumelage";
                 } else if (etatPayeur.budgetDisponible > 0) {
@@ -2940,15 +2938,13 @@ function reconcilierEtSynchroniserTout({
                             updates[`${chemin}/statut`] = "termine";
                             updates[`${chemin}/dateReceptionComplete`] = maintenant;
                         } else {
-                            const jours = dureeCycle(req);
-                            if (jours > 0) {
-                                req.statut = "en_cours";
-                                req.dateDebutCycle = maintenant;
-                                req.dateFinCycle = maintenant + jours * 86400000;
-                                updates[`${chemin}/statut`] = "en_cours";
-                                updates[`${chemin}/dateDebutCycle`] = req.dateDebutCycle;
-                                updates[`${chemin}/dateFinCycle`] = req.dateFinCycle;
-                            }
+                            const jours = dureeCycle(req) || 25;
+                            req.statut = "en_cours";
+                            req.dateDebutCycle = maintenant;
+                            req.dateFinCycle = maintenant + jours * 86400000;
+                            updates[`${chemin}/statut`] = "en_cours";
+                            updates[`${chemin}/dateDebutCycle`] = req.dateDebutCycle;
+                            updates[`${chemin}/dateFinCycle`] = req.dateFinCycle;
                         }
                     }
                 }
@@ -3815,11 +3811,7 @@ window.confirmerBienRecu = async function(matchId) {
 
             } else {
 
-                const jours = dureeCycle(benef);
-
-                if (!jours) {
-                    throw new Error("Durée du cycle du bénéficiaire manquante.");
-                }
+                const jours = dureeCycle(benef) || 25;
 
                 updates[
                     `contributionRequests/${currentUserUid}/${match.demandeBenefId}/statut`
@@ -3899,25 +3891,23 @@ window.confirmerBienRecu = async function(matchId) {
                 budgetRestantReel <= 0 &&
                 autresNonConfirmes.length === 0
             ) {
-                const joursPayeur = dureeCycle(payeur);
+                const joursPayeur = dureeCycle(payeur) || 25;
 
-                if (joursPayeur > 0) {
-                    updates[
-                        `contributionRequests/${match.payeurUid}/${match.demandePayeurId}/statut`
-                    ] = "en_cours";
+                updates[
+                    `contributionRequests/${match.payeurUid}/${match.demandePayeurId}/statut`
+                ] = "en_cours";
 
-                    updates[
-                        `contributionRequests/${match.payeurUid}/${match.demandePayeurId}/montantRestant`
-                    ] = 0;
+                updates[
+                    `contributionRequests/${match.payeurUid}/${match.demandePayeurId}/montantRestant`
+                ] = 0;
 
-                    updates[
-                        `contributionRequests/${match.payeurUid}/${match.demandePayeurId}/dateDebutCycle`
-                    ] = maintenant;
+                updates[
+                    `contributionRequests/${match.payeurUid}/${match.demandePayeurId}/dateDebutCycle`
+                ] = maintenant;
 
-                    updates[
-                        `contributionRequests/${match.payeurUid}/${match.demandePayeurId}/dateFinCycle`
-                    ] = maintenant + joursPayeur * 24 * 60 * 60 * 1000;
-                }
+                updates[
+                    `contributionRequests/${match.payeurUid}/${match.demandePayeurId}/dateFinCycle`
+                ] = maintenant + joursPayeur * 24 * 60 * 60 * 1000;
             }
         }
 
@@ -4379,8 +4369,9 @@ function barreProgression(match, role) {
         ? demandesUtilisateur[match.demandePayeurId]
         : demandesUtilisateur[match.demandeBenefId];
 
-    const debut = nombre(demande?.dateCreation);
-    const fin = nombre(demande?.dateFinCycle) || (debut + dureeCycle(demande || {}) * 86400000);
+    const jours = dureeCycle(demande || {}) || 25;
+    const debut = nombre(demande?.dateDebutCycle) || nombre(demande?.dateCreation);
+    const fin = nombre(demande?.dateFinCycle) || (debut ? debut + jours * 86400000 : 0);
     const pct = calculerPourcentageCycle(debut, fin);
 
     return `
@@ -4920,15 +4911,15 @@ async function synchroniserProgressionParrain(demandes) {
     const active = liste.find(d => d.statut === "en_cours") || liste[0];
     if (!active) return;
 
-    const debut = nombre(active.dateCreation);
-    const fin = nombre(active.dateFinCycle) ||
-        (debut + (dureeCycle(active) || 15) * 86400000);
+    const jours = dureeCycle(active) || 25;
+    const debut = nombre(active.dateDebutCycle) || nombre(active.dateCreation);
+    const fin = nombre(active.dateFinCycle) || (debut ? debut + jours * 86400000 : 0);
 
     try {
         await update(ref(db, `parrainages/${parrainUid}/${currentUserUid}`), {
             progression: {
                 statut: active.statut || "",
-                cycle: dureeCycle(active) || 0,
+                cycle: jours,
                 montant: nombre(active.montant),
                 pourcentageCycle: calculerPourcentageCycle(debut, fin),
                 nombreContributions: liste.length,
@@ -5035,8 +5026,12 @@ function afficherHistorique(demandes) {
             ? Math.max(0, montantInitial - affectePayeur)
             : 0;
 
+        const joursCycle = dureeCycle(d) || 25;
         const dateFin = nombre(d.dateFinCycle);
-        const cycleActif = d.statut === "en_cours" && dateFin > 0;
+        const dateDebut = nombre(d.dateDebutCycle) || nombre(d.dateCreation) || (dateFin ? dateFin - joursCycle * 86400000 : 0);
+        const finEffective = dateFin || (dateDebut ? dateDebut + joursCycle * 86400000 : 0);
+        const cycleActif = d.statut === "en_cours" && finEffective > 0;
+        const pctInitial = cycleActif ? calculerPourcentageCycle(dateDebut, finEffective) : 0;
 
         const card = document.createElement("div");
         card.className = "history-card";
@@ -5106,21 +5101,21 @@ function afficherHistorique(demandes) {
                 cycleActif
                 ? `
                     <div class="cycle-countdown">
-                        <div class="progress-box" data-progress-start="${dateFin - (dureeCycle(d) || 15) * 86400000}" data-progress-end="${dateFin}">
+                        <div class="progress-box" data-progress-start="${dateDebut}" data-progress-end="${finEffective}">
                             <div class="progress-head">
-                                <span class="progress-label">Cycle en cours</span>
-                                <strong class="progress-value">0 %</strong>
+                                <span class="progress-label">${libelleCycle(pctInitial)}</span>
+                                <strong class="progress-value">${pctInitial} %</strong>
                             </div>
                             <div class="progress-track">
-                                <div class="progress-fill" style="width:0%"></div>
+                                <div class="progress-fill" style="width:${pctInitial}%"></div>
                             </div>
                         </div>
                         <p>
                             <i class="fa-solid fa-clock"></i>
                             Temps restant du cycle
                         </p>
-                        <strong data-cycle-end="${dateFin}">
-                            ${formaterCompteARebours(dateFin)}
+                        <strong data-cycle-end="${finEffective}">
+                            ${formaterCompteARebours(finEffective)}
                         </strong>
                     </div>
                 `
