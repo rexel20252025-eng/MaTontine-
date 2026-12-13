@@ -150,6 +150,34 @@ header {
     font-size:13px;
 }
 
+.reset-counter-btn {
+    width:100%;
+    margin-top:14px;
+    padding:12px 14px;
+    border-radius:12px;
+    border:1px solid rgba(228,185,93,.55);
+    background:linear-gradient(135deg,#2d2210,#171209);
+    color:var(--gold-light);
+    font-size:12px;
+    font-weight:700;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    cursor:pointer;
+    transition:transform .15s ease, box-shadow .15s ease;
+}
+
+.reset-counter-btn:hover:not(:disabled) {
+    transform:translateY(-1px);
+    box-shadow:0 6px 18px rgba(228,185,93,.18);
+}
+
+.reset-counter-btn:disabled {
+    opacity:.5;
+    cursor:not-allowed;
+}
+
 .balance-card {
     background:linear-gradient(135deg,#3a2b12,#1d160a,#120e07);
     border:1px solid #7a5f2c;
@@ -1324,6 +1352,11 @@ nav a span {
         <p>Contactez l'administration pour demander un déblocage.</p>
     </div>
 
+    <button type="button" id="btnSupprimerCompteur" class="reset-counter-btn" onclick="supprimerCompteurEtReinitialiser()">
+        <i class="fa-solid fa-rotate-left"></i>
+        Supprimer le compteur &amp; remettre les places en attente
+    </button>
+
     <div class="balance-card">
         <div class="balance-grid">
             <div class="balance-item">
@@ -1636,6 +1669,7 @@ let profilUtilisateur = {};
 const preuvesEnAttenteParMatch = {};
 const cacheNumerosReception = {};
 
+let compteurActif = true;
 let moteurEnCours = false;
 let moteurRelanceDemandee = false;
 let moteurDebounce = null;
@@ -1829,6 +1863,163 @@ async function bloquerContributeurAutomatiquement(payeurUid, motif, bloquePar = 
     await update(ref(db), updates);
     programmerMoteur(true);
 }
+
+
+/* SUPPRESSION DU COMPTEUR : ANNULER TOUS LES JUMELAGES & REMETTRE LES PLACES EN ATTENTE */
+
+async function annulerTousJumelagesEtReinitialiserPlaces({
+    inclureConfirmes = false,
+    supprimerNoeudCompteurFirebase = true
+} = {}) {
+    if (!currentUserUid) return;
+
+    if (moteurEnCours) {
+        alert("Une opération de jumelage est en cours, réessayez dans 2 secondes.");
+        return;
+    }
+
+    if (!confirm(
+        "Voulez-vous vraiment supprimer le compteur, annuler tous les jumelages et remettre toutes les places en attente de nouvelles contributions ?"
+    )) {
+        return;
+    }
+
+    const btnReset = $("btnSupprimerCompteur");
+    if (btnReset) btnReset.disabled = true;
+
+    // 1. Arrêter le compteur et mettre en pause le moteur automatique
+    compteurActif = false;
+    if (cycleTimer) {
+        clearInterval(cycleTimer);
+        cycleTimer = null;
+    }
+    if (moteurTimer) {
+        clearInterval(moteurTimer);
+        moteurTimer = null;
+    }
+
+    const token = await prendreVerrou();
+    if (!token) {
+        if (btnReset) btnReset.disabled = false;
+        alert("Le système est occupé, réessayez dans un instant.");
+        return;
+    }
+
+    try {
+        const [demandesSnap, matchesSnap, retraitsSnap] = await Promise.all([
+            get(ref(db, "contributionRequests")),
+            get(ref(db, "jumelages")),
+            get(ref(db, "demandesRetraitParrainage"))
+        ]);
+
+        const toutesDemandes = demandesSnap.val() || {};
+        const tousMatches = matchesSnap.val() || {};
+        const retraitsParrainage = retraitsSnap.val() || {};
+        const mapMatches = normaliserTousMatches(tousMatches);
+        const maintenant = Date.now();
+        const updates = {};
+
+        if (supprimerNoeudCompteurFirebase) {
+            updates["system/compteur"] = null;
+            updates["system/compteurSupprimeAt"] = maintenant;
+        }
+
+        // 2. Annuler tous les jumelages des deux côtés
+        for (const m of mapMatches.values()) {
+            if (!m) continue;
+            if (!inclureConfirmes && ["confirme", "termine"].includes(m.statut)) continue;
+            if (m.statut === "annule") continue;
+
+            const motifAnnulation = "Compteur supprimé — jumelage annulé et place remise en attente";
+
+            if (m.payeurUid && m.copies?.[m.payeurUid]) {
+                updates[`jumelages/${m.payeurUid}/${m.id}/statut`] = "annule";
+                updates[`jumelages/${m.payeurUid}/${m.id}/motifAnnulation`] = motifAnnulation;
+                updates[`jumelages/${m.payeurUid}/${m.id}/dateAnnulation`] = maintenant;
+            }
+            if (m.beneficiaireUid && m.copies?.[m.beneficiaireUid]) {
+                updates[`jumelages/${m.beneficiaireUid}/${m.id}/statut`] = "annule";
+                updates[`jumelages/${m.beneficiaireUid}/${m.id}/motifAnnulation`] = motifAnnulation;
+                updates[`jumelages/${m.beneficiaireUid}/${m.id}/dateAnnulation`] = maintenant;
+            }
+        }
+
+        // 3. Remettre les demandes de contribution comme avant
+        for (const [uid, liste] of Object.entries(toutesDemandes)) {
+            for (const [demandeId, req] of Object.entries(liste || {})) {
+                if (!req || estAnnule(req) || req.statut === "termine") continue;
+
+                const chemin = `contributionRequests/${uid}/${demandeId}`;
+                const montantInitial = nombre(req.montantInitial || req.montant);
+                const gainTotal = calculerGain(req);
+
+                if ([
+                    "en_attente_jumelage",
+                    "jumelage_partiel",
+                    "en_attente_confirmation",
+                    "en_attente_verification",
+                    "en_attente_validation"
+                ].includes(req.statut)) {
+                    updates[`${chemin}/montantInitial`] = montantInitial;
+                    updates[`${chemin}/montantAffecte`] = 0;
+                    updates[`${chemin}/montantRestant`] = montantInitial;
+                    updates[`${chemin}/nombreBeneficiaires`] = 0;
+                    updates[`${chemin}/groupeJumelageId`] = null;
+                    updates[`${chemin}/statut`] = "en_attente_jumelage";
+                }
+
+                const recu = Math.min(gainTotal, nombre(req.montantRecu));
+                const resteDispo = Math.max(0, gainTotal - recu);
+                updates[`${chemin}/montantReserve`] = 0;
+                updates[`${chemin}/montantRestantBeneficiaire`] = resteDispo;
+
+                if ([
+                    "en_attente_reception",
+                    "attente_beneficiaire",
+                    "paiement_partiel",
+                    "en_cours_paiement"
+                ].includes(req.statut) && recu === 0) {
+                    updates[`${chemin}/statut`] = "en_attente_jumelage";
+                }
+            }
+        }
+
+        // 4. Libérer les réserves sur les retraits de parrainage
+        for (const [uid, liste] of Object.entries(retraitsParrainage)) {
+            for (const [demandeId, r] of Object.entries(liste || {})) {
+                if (!r || estAnnule(r) || ["termine", "confirme"].includes(r.statut)) continue;
+
+                const totalRetrait = nombre(r.montantRetrait || r.montant);
+                const recu = Math.min(totalRetrait, nombre(r.montantRecu));
+                const resteDispo = Math.max(0, totalRetrait - recu);
+                const chemin = `demandesRetraitParrainage/${uid}/${demandeId}`;
+
+                updates[`${chemin}/montantReserve`] = 0;
+                updates[`${chemin}/montantRestantBeneficiaire`] = resteDispo;
+                if (recu === 0) {
+                    updates[`${chemin}/statut`] = "en_attente_jumelage";
+                }
+            }
+        }
+
+        await update(ref(db), updates);
+
+        afficherNotification(
+            "Le compteur a été supprimé : tous les jumelages ont été annulés et les places remises en attente.",
+            "reset_compteur_" + maintenant
+        );
+
+        alert("Compteur supprimé : tous les jumelages ont été annulés et les places sont de nouveau en attente.");
+    } catch (error) {
+        console.error("Erreur lors de la réinitialisation :", error);
+        alert("Erreur : " + error.message);
+    } finally {
+        await libererVerrou(token);
+        if (btnReset) btnReset.disabled = false;
+    }
+}
+
+window.supprimerCompteurEtReinitialiser = annulerTousJumelagesEtReinitialiserPlaces;
 
 
 /* NOTIFICATIONS GÉNÉRALES */
@@ -2232,6 +2423,8 @@ function libelleCycle(pct) {
 
 function actualiserComptesCycles() {
 
+    if (!compteurActif) return;
+
     const now = Date.now();
 
     document.querySelectorAll("[data-cycle-end]").forEach(element => {
@@ -2277,7 +2470,7 @@ function actualiserComptesCycles() {
 
 async function verifierCyclesTermines(demandes) {
 
-    if (!currentUserUid || verificationCyclesEnCours || compteBloque) {
+    if (!currentUserUid || !compteurActif || verificationCyclesEnCours || compteBloque) {
         return;
     }
 
@@ -2315,10 +2508,12 @@ async function verifierCyclesTermines(demandes) {
 function demarrerCompteCycles() {
 
     if (cycleTimer) clearInterval(cycleTimer);
+    if (!compteurActif) return;
 
     actualiserComptesCycles();
 
     cycleTimer = setInterval(() => {
+        if (!compteurActif) return;
         actualiserComptesCycles();
         verifierCyclesTermines(demandesUtilisateur);
     }, 1000);
@@ -2510,7 +2705,6 @@ function reconcilierEtSynchroniserTout({
     const payeursABloquer = new Set();
     const beneficiairesRejumeles = [];
 
-    // 1. Synchroniser les statuts des deux côtés de chaque jumelage + détecter expirations 24h
     for (const m of mapMatches.values()) {
         const payeurUid = m.payeurUid;
         const benefUid = m.beneficiaireUid;
@@ -2546,7 +2740,6 @@ function reconcilierEtSynchroniserTout({
         }
     }
 
-    // 2. Appliquer le blocage automatique des payeurs défaillants
     payeursABloquer.forEach(payeurUid => {
         const userPayeur = users[payeurUid] || {};
         const motifSysteme = "Paiement non effectué dans le délai de 24 h.";
@@ -2599,7 +2792,6 @@ function reconcilierEtSynchroniserTout({
         }
     });
 
-    // 3. Recalculer et réparer toutes les demandes de contribution (payeur ET bénéficiaire)
     for (const [uid, liste] of Object.entries(toutesDemandes || {})) {
         for (const [demandeId, req] of Object.entries(liste || {})) {
             if (!req || estAnnule(req) || req.statut === "termine") continue;
@@ -2699,7 +2891,6 @@ function reconcilierEtSynchroniserTout({
         }
     }
 
-    // 4. Recalculer et réparer les retraits de parrainage
     for (const [uid, liste] of Object.entries(retraitsParrainage || {})) {
         for (const [demandeId, r] of Object.entries(liste || {})) {
             if (!r || estAnnule(r) || ["termine", "confirme"].includes(r.statut)) continue;
@@ -2783,7 +2974,7 @@ async function creerCommissionParrainage({ filleulUid, filleulNom, parrainUid, d
 
 async function verifierEtDeclencherJumelagesGlobal() {
 
-    if (!currentUserUid) return;
+    if (!currentUserUid || !compteurActif) return;
 
     if (moteurEnCours) {
         moteurRelanceDemandee = true;
@@ -2820,7 +3011,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
         const maintenant = Date.now();
         const mapMatches = normaliserTousMatches(tousMatches);
 
-        // Étape 1 : Réconcilier tous les calculs partiels, expirations 24h et statuts
         const { updates: updatesReconciliation, beneficiairesRejumeles } =
             reconcilierEtSynchroniserTout({
                 users,
@@ -2846,11 +3036,9 @@ async function verifierEtDeclencherJumelagesGlobal() {
             return;
         }
 
-        // Étape 2 : Collecter les payeurs avec budget exact disponible et les bénéficiaires avec reste exact
         const payeurs = [];
         const beneficiaires = [];
 
-        // Priorité immédiate aux retraits de parrainage dès qu'ils sont demandés
         for (const [uid, liste] of Object.entries(retraitsParrainage)) {
             const user = users[uid];
             if (!user || user.statut === "bloque" || !user.numeroReception) continue;
@@ -2948,7 +3136,6 @@ async function verifierEtDeclencherJumelagesGlobal() {
         const limite = maintenant + 24 * 60 * 60 * 1000;
         const commissionsAFaire = [];
 
-        // Étape 3 : Créer les nouveaux jumelages partiels ou complets
         for (const payeur of payeurs) {
             let budget = nombre(payeur.budget);
             if (budget <= 0) continue;
@@ -3078,7 +3265,7 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
         moteurEnCours = false;
 
-        if (moteurRelanceDemandee) {
+        if (moteurRelanceDemandee && compteurActif) {
             moteurRelanceDemandee = false;
             programmerMoteur(true);
         }
@@ -3092,7 +3279,7 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
 function programmerMoteur(immediat = false) {
 
-    if (!currentUserUid) return;
+    if (!currentUserUid || !compteurActif) return;
 
     if (moteurDebounce) clearTimeout(moteurDebounce);
 
