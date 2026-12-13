@@ -1639,6 +1639,7 @@ const cacheNumerosReception = {};
 let compteurActif = true;
 let synchroCompteurEnCours = false;
 let dernierResetAutoStamp = 0;
+let verificationInitialeCompteurFaite = false;
 let ecouteCompteur = null;
 let ecouteCompteurSupprime = null;
 
@@ -1837,9 +1838,53 @@ async function bloquerContributeurAutomatiquement(payeurUid, motif, bloquePar = 
 }
 
 
-/* SYNCHRONISATION AUTOMATIQUE LORSQUE LE COMPTEUR EST SUPPRIMÉ EN BASE */
+/* SYNCHRONISATION AUTOMATIQUE LORSQUE LE COMPTEUR EST SUPPRIMÉ EN BASE (MÊME SI DÉJÀ SUPPRIMÉ AVANT) */
 
-async function synchroniserSuppressionCompteurAutomatique(eventKey = "compteur_supprime") {
+function existeElementANettoyerApresSuppressionCompteur(toutesDemandes, mapMatches, retraitsParrainage) {
+    for (const m of mapMatches.values()) {
+        if (!m) continue;
+        if (!["confirme", "termine", "annule", "expire"].includes(String(m.statut || "").toLowerCase())) {
+            return true;
+        }
+    }
+
+    for (const liste of Object.values(toutesDemandes || {})) {
+        for (const req of Object.values(liste || {})) {
+            if (!req || estAnnule(req) || req.statut === "termine") continue;
+            if (nombre(req.montantReserve) > 0 || nombre(req.montantAffecte) > 0 || nombre(req.nombreBeneficiaires) > 0) {
+                return true;
+            }
+            if ([
+                "jumelage_partiel",
+                "en_attente_confirmation",
+                "en_attente_verification",
+                "en_attente_validation",
+                "en_attente_reception",
+                "attente_beneficiaire",
+                "paiement_partiel",
+                "en_cours_paiement"
+            ].includes(req.statut) && nombre(req.montantRecu) === 0) {
+                return true;
+            }
+        }
+    }
+
+    for (const liste of Object.values(retraitsParrainage || {})) {
+        for (const r of Object.values(liste || {})) {
+            if (!r || estAnnule(r) || ["termine", "confirme"].includes(r.statut)) continue;
+            if (nombre(r.montantReserve) > 0) {
+                return true;
+            }
+            if (["jumelage_partiel", "en_attente_reception"].includes(r.statut) && nombre(r.montantRecu) === 0) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+async function synchroniserSuppressionCompteurAutomatique(eventKey = "compteur_supprime", forcerMemeSiDejaNettoye = false) {
     if (!currentUserUid) return;
 
     compteurActif = false;
@@ -1860,22 +1905,34 @@ async function synchroniserSuppressionCompteurAutomatique(eventKey = "compteur_s
     try {
         token = await prendreVerrou();
 
-        const [demandesSnap, matchesSnap, retraitsSnap] = await Promise.all([
+        const [demandesSnap, matchesSnap, retraitsSnap, supprimeSnap] = await Promise.all([
             get(ref(db, "contributionRequests")),
             get(ref(db, "jumelages")),
-            get(ref(db, "demandesRetraitParrainage"))
+            get(ref(db, "demandesRetraitParrainage")),
+            get(ref(db, "system/compteurSupprimeAt"))
         ]);
 
         const toutesDemandes = demandesSnap.val() || {};
         const tousMatches = matchesSnap.val() || {};
         const retraitsParrainage = retraitsSnap.val() || {};
         const mapMatches = normaliserTousMatches(tousMatches);
+        const aNettoyer = existeElementANettoyerApresSuppressionCompteur(toutesDemandes, mapMatches, retraitsParrainage);
+
+        if (!aNettoyer && !forcerMemeSiDejaNettoye) {
+            return;
+        }
+
         const maintenant = Date.now();
         const updates = {};
 
+        if (!nombre(supprimeSnap.val())) {
+            updates["system/compteurSupprimeAt"] = maintenant;
+            dernierResetAutoStamp = Math.max(dernierResetAutoStamp, maintenant);
+        }
+
         for (const m of mapMatches.values()) {
             if (!m) continue;
-            if (["confirme", "termine", "annule"].includes(m.statut)) continue;
+            if (["confirme", "termine", "annule", "expire"].includes(String(m.statut || "").toLowerCase())) continue;
 
             const motifAnnulation = "Compteur supprimé — jumelage annulé et place remise en attente";
 
@@ -1949,12 +2006,11 @@ async function synchroniserSuppressionCompteurAutomatique(eventKey = "compteur_s
 
         if (Object.keys(updates).length > 0) {
             await update(ref(db), updates);
+            afficherNotification(
+                "Compteur supprimé : jumelages annulés et places remises en attente.",
+                eventKey
+            );
         }
-
-        afficherNotification(
-            "Compteur supprimé : jumelages annulés et places remises en attente.",
-            eventKey
-        );
     } catch (error) {
         console.error("Erreur synchronisation suppression compteur :", error);
     } finally {
@@ -1979,13 +2035,13 @@ function surveillerCompteurBase(uid) {
         ecouteCompteurSupprime = null;
     }
 
-    let compteurDejaVu = false;
+    verificationInitialeCompteurFaite = false;
 
     ecouteCompteur = onValue(
         ref(db, "system/compteur"),
         snapshot => {
             if (snapshot.exists()) {
-                compteurDejaVu = true;
+                verificationInitialeCompteurFaite = true;
                 compteurActif = true;
                 demarrerCompteCycles();
                 programmerMoteur();
@@ -1995,9 +2051,11 @@ function surveillerCompteurBase(uid) {
                     clearInterval(cycleTimer);
                     cycleTimer = null;
                 }
-                if (compteurDejaVu || Object.keys(matchesUtilisateur || {}).length > 0) {
-                    synchroniserSuppressionCompteurAutomatique("compteur_absent_" + uid);
-                }
+                const raison = verificationInitialeCompteurFaite
+                    ? "compteur_absent_" + uid
+                    : "compteur_deja_supprime_" + uid;
+                verificationInitialeCompteurFaite = true;
+                synchroniserSuppressionCompteurAutomatique(raison, false);
             }
         },
         error => {
@@ -2017,7 +2075,7 @@ function surveillerCompteurBase(uid) {
             }
             if (stamp > dernierResetAutoStamp) {
                 dernierResetAutoStamp = stamp;
-                synchroniserSuppressionCompteurAutomatique("compteur_supprime_" + stamp);
+                synchroniserSuppressionCompteurAutomatique("compteur_supprime_" + stamp, false);
             }
         },
         error => {
@@ -3286,7 +3344,12 @@ async function verifierEtDeclencherJumelagesGlobal() {
 
 function programmerMoteur(immediat = false) {
 
-    if (!currentUserUid || !compteurActif) return;
+    if (!currentUserUid) return;
+
+    if (!compteurActif) {
+        synchroniserSuppressionCompteurAutomatique("sync_sur_donnees_" + currentUserUid, false);
+        return;
+    }
 
     if (moteurDebounce) clearTimeout(moteurDebounce);
 
