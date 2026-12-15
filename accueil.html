@@ -1621,7 +1621,7 @@ const CLOUDINARY_URL =
     `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`;
 
 
-/* CONSTANTES DE BLOCAGE AUTOMATIQUE */
+/* CONSTANTES DE SÉCURITÉ PAIEMENT */
 
 const MAX_DECLARATIONS_DEPOT = 2;
 const MAX_REFUS_RECEPTION = 2;
@@ -1636,18 +1636,11 @@ let profilUtilisateur = {};
 const preuvesEnAttenteParMatch = {};
 const cacheNumerosReception = {};
 
-let compteurActif = true;
-let synchroCompteurEnCours = false;
-let dernierResetAutoStamp = 0;
-let verificationInitialeCompteurFaite = false;
-let ecouteCompteur = null;
-let ecouteCompteurSupprime = null;
-
-let moteurEnCours = false;
-let moteurRelanceDemandee = false;
-let moteurDebounce = null;
-let moteurTimer = null;
 let renderJumelagesToken = 0;
+let moteurEnCours = false;
+let moteurRelance = false;
+let moteurDebounce = null;
+let moteurInterval = null;
 
 let cycleTimer = null;
 let verificationCyclesEnCours = false;
@@ -1731,357 +1724,373 @@ function nombre(valeur) {
     return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
 }
 
+function calculerGain(req) {
 
-/* NORMALISATION ET DÉDUPLICATION DES JUMELAGES (SOURCE DE VÉRITÉ UNIQUE) */
+    if (!req) return 0;
 
-function normaliserTousMatches(tousMatches) {
-    const mapMatches = new Map();
+    if (req.typeDemande === "retrait_parrainage") {
+        return nombre(req.montantRetrait || req.montant || req.gainPrevu);
+    }
+
+    if (req.gainPrevu !== undefined && req.gainPrevu !== null && Number(req.gainPrevu) > 0) {
+        return nombre(req.gainPrevu);
+    }
+
+    const montant = nombre(req.montantInitial || req.montant);
+    const taux = nombre(req.taux || req.tauxAnnonce);
+
+    if (montant > 0) {
+        return Math.round(montant * (1 + taux / 100));
+    }
+
+    return 0;
+
+}
+
+
+/* ============================================================================
+   MOTEUR DE JUMELAGE — RÈGLES STRICTES & CALCULS PARTIELS EXACTS
+   - Quand un contributeur lance une contribution, il est jumelé par ordre avec
+     les récepteurs ayant terminé leur cycle (en_attente_reception_benefices)
+     ou en attente de réception.
+   - Exemple :
+     * Daniel contribue 10 000 F, Koffi a terminé son cycle et attend 15 000 F
+       -> Jumelage Daniel -> Koffi de 10 000 F ; reste à recevoir pour Koffi : 5 000 F.
+     * Jean contribue 30 000 F
+       -> Jean couvre d'abord les 5 000 F restants de Koffi (Koffi = 15 000 F couverts),
+          puis les 25 000 F restants de Jean sont attribués au récepteur suivant en
+          attente de réception (répartis au franc près si plusieurs récepteurs).
+   ============================================================================ */
+
+function indexerMatchesUniques(tousMatches) {
+    const map = new Map();
 
     for (const [uid, liste] of Object.entries(tousMatches || {})) {
         for (const [mId, m] of Object.entries(liste || {})) {
             if (!m) continue;
             const id = m.id || mId;
             const statut = String(m.statut || "").toLowerCase();
-
-            if (!mapMatches.has(id)) {
-                mapMatches.set(id, {
-                    ...m,
-                    id,
-                    statut,
-                    copies: { [uid]: m }
-                });
+            if (!map.has(id)) {
+                map.set(id, { ...m, id, statut, uids: [uid] });
             } else {
-                const existant = mapMatches.get(id);
-                existant.copies[uid] = m;
-
-                const priorite = {
-                    confirme: 5,
-                    expire: 4,
-                    annule: 4,
-                    confirmation_en_cours: 3,
-                    paiement_declare: 2,
-                    en_cours_paiement: 1
-                };
-                const pActuel = priorite[existant.statut] || 0;
-                const pNouveau = priorite[statut] || 0;
-                if (pNouveau > pActuel) {
-                    existant.statut = statut;
-                }
+                const existant = map.get(id);
+                existant.uids.push(uid);
+                if (statut === "confirme") existant.statut = "confirme";
             }
         }
     }
 
-    return mapMatches;
+    return map;
 }
 
-
-/* BLOCAGE AUTOMATIQUE DU COMPTE DU CONTRIBUTEUR */
-
-async function bloquerContributeurAutomatiquement(payeurUid, motif, bloquePar = "algorithme_securite") {
-    if (!payeurUid) return;
-
-    const maintenant = Date.now();
-    const updates = {};
-
-    const userSnap = await get(ref(db, `users/${payeurUid}`));
-    const userData = userSnap.val() || {};
-
-    updates[`users/${payeurUid}/statut`] = "bloque";
-    updates[`users/${payeurUid}/motifBlocage`] = motif;
-    updates[`users/${payeurUid}/dateBlocageAuto`] = maintenant;
-    updates[`system/comptesBloques/${payeurUid}`] = {
-        dateBlocage: maintenant,
-        motif,
-        bloquePar
-    };
-    updates[`system/historiqueBlocages/${payeurUid}/${maintenant}`] = {
-        dateBlocage: maintenant,
-        motif,
-        nom: userData.nom || userData.fullName || userData.name || "Membre",
-        bloquePar
-    };
-
-    const [matchesSnap, demandesSnap] = await Promise.all([
-        get(ref(db, `jumelages/${payeurUid}`)),
-        get(ref(db, `contributionRequests/${payeurUid}`))
-    ]);
-
-    const listeMatches = matchesSnap.val() || {};
-    for (const [mId, m] of Object.entries(listeMatches)) {
-        if (!m || m.role !== "payeur") continue;
-        if (["confirme", "expire", "annule"].includes(String(m.statut || "").toLowerCase())) continue;
-
-        updates[`jumelages/${payeurUid}/${mId}/statut`] = "annule";
-        updates[`jumelages/${payeurUid}/${mId}/motifAnnulation`] = motif;
-        updates[`jumelages/${payeurUid}/${mId}/dateAnnulation`] = maintenant;
-
-        if (m.beneficiaireUid) {
-            updates[`jumelages/${m.beneficiaireUid}/${mId}/statut`] = "annule";
-            updates[`jumelages/${m.beneficiaireUid}/${mId}/motifAnnulation`] = motif;
-            updates[`jumelages/${m.beneficiaireUid}/${mId}/dateAnnulation`] = maintenant;
-        }
-    }
-
-    const listeDemandes = demandesSnap.val() || {};
-    for (const [dId, d] of Object.entries(listeDemandes)) {
-        if (!d || estAnnule(d) || d.statut === "termine") continue;
-        if (["en_attente_jumelage", "jumelage_partiel", "en_attente_confirmation", "en_attente_verification", "en_attente_validation"].includes(d.statut)) {
-            updates[`contributionRequests/${payeurUid}/${dId}/statut`] = "annule";
-            updates[`contributionRequests/${payeurUid}/${dId}/montantRestant`] = 0;
-            updates[`contributionRequests/${payeurUid}/${dId}/motifAnnulation`] = motif;
-            updates[`contributionRequests/${payeurUid}/${dId}/dateAnnulation`] = maintenant;
-        }
-    }
-
-    await update(ref(db), updates);
-    programmerMoteur(true);
+function getMontantMatch(m) {
+    return nombre(m.montantPaiement || m.montant);
 }
 
-
-/* SYNCHRONISATION AUTOMATIQUE LORSQUE LE COMPTEUR EST SUPPRIMÉ EN BASE (MÊME SI DÉJÀ SUPPRIMÉ AVANT) */
-
-function existeElementANettoyerApresSuppressionCompteur(toutesDemandes, mapMatches, retraitsParrainage) {
+function getTotalEngageBeneficiaire(benefUid, demandeId, mapMatches) {
+    let total = 0;
     for (const m of mapMatches.values()) {
-        if (!m) continue;
-        if (!["confirme", "termine", "annule", "expire"].includes(String(m.statut || "").toLowerCase())) {
-            return true;
-        }
+        if (m.beneficiaireUid !== benefUid || m.demandeBenefId !== demandeId) continue;
+        if (["expire", "annule"].includes(m.statut)) continue;
+        total += getMontantMatch(m);
     }
-
-    for (const liste of Object.values(toutesDemandes || {})) {
-        for (const req of Object.values(liste || {})) {
-            if (!req || estAnnule(req) || req.statut === "termine") continue;
-            if (nombre(req.montantReserve) > 0 || nombre(req.montantAffecte) > 0 || nombre(req.nombreBeneficiaires) > 0) {
-                return true;
-            }
-            if ([
-                "jumelage_partiel",
-                "en_attente_confirmation",
-                "en_attente_verification",
-                "en_attente_validation",
-                "en_attente_reception",
-                "attente_beneficiaire",
-                "paiement_partiel",
-                "en_cours_paiement"
-            ].includes(req.statut) && nombre(req.montantRecu) === 0) {
-                return true;
-            }
-        }
-    }
-
-    for (const liste of Object.values(retraitsParrainage || {})) {
-        for (const r of Object.values(liste || {})) {
-            if (!r || estAnnule(r) || ["termine", "confirme"].includes(r.statut)) continue;
-            if (nombre(r.montantReserve) > 0) {
-                return true;
-            }
-            if (["jumelage_partiel", "en_attente_reception"].includes(r.statut) && nombre(r.montantRecu) === 0) {
-                return true;
-            }
-        }
-    }
-
-    return false;
+    return total;
 }
 
-async function synchroniserSuppressionCompteurAutomatique(eventKey = "compteur_supprime", forcerMemeSiDejaNettoye = false) {
+function getTotalEngagePayeur(payeurUid, demandeId, mapMatches) {
+    let total = 0;
+    for (const m of mapMatches.values()) {
+        if (m.payeurUid !== payeurUid || m.demandePayeurId !== demandeId) continue;
+        if (["expire", "annule"].includes(m.statut)) continue;
+        total += getMontantMatch(m);
+    }
+    return total;
+}
+
+async function acquerirVerrouJumelage() {
+    if (!currentUserUid) return null;
+    const token = `${currentUserUid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+    const res = await runTransaction(
+        ref(db, "system/jumelageLock"),
+        actuel => {
+            if (actuel && Number(actuel.expiresAt || 0) > Date.now()) {
+                return;
+            }
+            return { token, expiresAt: Date.now() + 12000 };
+        },
+        { applyLocally: false }
+    );
+
+    if (!res.committed) return null;
+    return res.snapshot.val()?.token === token ? token : null;
+}
+
+async function libererVerrouJumelage(token) {
+    if (!token) return;
+    await runTransaction(
+        ref(db, "system/jumelageLock"),
+        actuel => {
+            if (!actuel || actuel.token !== token) return;
+            return null;
+        },
+        { applyLocally: false }
+    );
+}
+
+async function executerMoteurJumelage() {
     if (!currentUserUid) return;
 
-    compteurActif = false;
-    if (cycleTimer) {
-        clearInterval(cycleTimer);
-        cycleTimer = null;
-    }
-    if (moteurDebounce) {
-        clearTimeout(moteurDebounce);
-        moteurDebounce = null;
+    if (moteurEnCours) {
+        moteurRelance = true;
+        return;
     }
 
-    if (synchroCompteurEnCours) return;
-    synchroCompteurEnCours = true;
+    moteurEnCours = true;
+    moteurRelance = false;
 
     let token = null;
 
     try {
-        token = await prendreVerrou();
+        token = await acquerirVerrouJumelage();
+        if (!token) return;
 
-        const [demandesSnap, matchesSnap, retraitsSnap, supprimeSnap] = await Promise.all([
+        const [usersSnap, demandesSnap, matchesSnap] = await Promise.all([
+            get(ref(db, "users")),
             get(ref(db, "contributionRequests")),
-            get(ref(db, "jumelages")),
-            get(ref(db, "demandesRetraitParrainage")),
-            get(ref(db, "system/compteurSupprimeAt"))
+            get(ref(db, "jumelages"))
         ]);
 
+        const users = usersSnap.val() || {};
         const toutesDemandes = demandesSnap.val() || {};
         const tousMatches = matchesSnap.val() || {};
-        const retraitsParrainage = retraitsSnap.val() || {};
-        const mapMatches = normaliserTousMatches(tousMatches);
-        const aNettoyer = existeElementANettoyerApresSuppressionCompteur(toutesDemandes, mapMatches, retraitsParrainage);
 
-        if (!aNettoyer && !forcerMemeSiDejaNettoye) {
-            return;
+        for (const [uid, u] of Object.entries(users)) {
+            if (u?.numeroReception) {
+                cacheNumerosReception[uid] = u.numeroReception;
+            }
         }
 
+        const mapMatches = indexerMatchesUniques(tousMatches);
         const maintenant = Date.now();
-        const updates = {};
+        const limitePaiement = maintenant + 24 * 60 * 60 * 1000;
 
-        if (!nombre(supprimeSnap.val())) {
-            updates["system/compteurSupprimeAt"] = maintenant;
-            dernierResetAutoStamp = Math.max(dernierResetAutoStamp, maintenant);
-        }
+        // 1. Collecter les payeurs (utilisateurs ayant lancé une contribution avec un reste à jumeler)
+        const payeurs = [];
+        // 2. Collecter les récepteurs éligibles (ayant terminé leur cycle ou en attente de réception)
+        const recepteurs = [];
 
-        for (const m of mapMatches.values()) {
-            if (!m) continue;
-            if (["confirme", "termine", "annule", "expire"].includes(String(m.statut || "").toLowerCase())) continue;
+        const statutsPayeurEligibles = [
+            "en_attente_jumelage",
+            "jumelage_partiel",
+            "en_attente_validation",
+            "en_attente_verification"
+        ];
 
-            const motifAnnulation = "Compteur supprimé — jumelage annulé et place remise en attente";
+        const statutsRecepteurPrioritaires = [
+            "en_attente_reception_benefices"
+        ];
 
-            if (m.payeurUid && m.copies?.[m.payeurUid]) {
-                updates[`jumelages/${m.payeurUid}/${m.id}/statut`] = "annule";
-                updates[`jumelages/${m.payeurUid}/${m.id}/motifAnnulation`] = motifAnnulation;
-                updates[`jumelages/${m.payeurUid}/${m.id}/dateAnnulation`] = maintenant;
-            }
-            if (m.beneficiaireUid && m.copies?.[m.beneficiaireUid]) {
-                updates[`jumelages/${m.beneficiaireUid}/${m.id}/statut`] = "annule";
-                updates[`jumelages/${m.beneficiaireUid}/${m.id}/motifAnnulation`] = motifAnnulation;
-                updates[`jumelages/${m.beneficiaireUid}/${m.id}/dateAnnulation`] = maintenant;
-            }
-        }
+        const statutsRecepteurSecondaires = [
+            "en_attente_reception",
+            "attente_beneficiaire",
+            "paiement_partiel",
+            "en_cours_paiement"
+        ];
 
         for (const [uid, liste] of Object.entries(toutesDemandes)) {
+            const user = users[uid];
+            if (!user || user.statut === "bloque") continue;
+
             for (const [demandeId, req] of Object.entries(liste || {})) {
                 if (!req || estAnnule(req) || req.statut === "termine") continue;
 
-                const chemin = `contributionRequests/${uid}/${demandeId}`;
-                const montantInitial = nombre(req.montantInitial || req.montant);
-                const gainTotal = calculerGain(req);
+                const nomUser = user.nom || user.fullName || user.name || "Membre";
+                const telUser = user.telephone || user.phone || "";
+                const numReception = user.numeroReception || "";
 
-                if ([
-                    "en_attente_jumelage",
-                    "jumelage_partiel",
-                    "en_attente_confirmation",
-                    "en_attente_verification",
-                    "en_attente_validation"
-                ].includes(req.statut)) {
-                    updates[`${chemin}/montantInitial`] = montantInitial;
-                    updates[`${chemin}/montantAffecte`] = 0;
-                    updates[`${chemin}/montantRestant`] = montantInitial;
-                    updates[`${chemin}/nombreBeneficiaires`] = 0;
-                    updates[`${chemin}/groupeJumelageId`] = null;
-                    updates[`${chemin}/statut`] = "en_attente_jumelage";
+                // Côté contributeur (payeur)
+                if (statutsPayeurEligibles.includes(req.statut)) {
+                    const montantTotal = nombre(req.montantInitial || req.montant);
+                    const dejaEngage = getTotalEngagePayeur(uid, demandeId, mapMatches);
+                    const resteAJumeler = Math.max(0, montantTotal - dejaEngage);
+
+                    if (montantTotal > 0 && resteAJumeler > 0) {
+                        payeurs.push({
+                            uid,
+                            demandeId,
+                            req,
+                            nom: nomUser,
+                            telephone: telUser,
+                            montantTotal,
+                            dejaEngage,
+                            resteAJumeler,
+                            dateCreation: nombre(req.dateCreation)
+                        });
+                    }
                 }
 
-                const recu = Math.min(gainTotal, nombre(req.montantRecu));
-                const resteDispo = Math.max(0, gainTotal - recu);
-                updates[`${chemin}/montantReserve`] = 0;
-                updates[`${chemin}/montantRestantBeneficiaire`] = resteDispo;
+                // Côté récepteur (cycle terminé -> en_attente_reception_benefices en priorité)
+                const estPrioritaire = statutsRecepteurPrioritaires.includes(req.statut);
+                const estSecondaire = statutsRecepteurSecondaires.includes(req.statut);
 
-                if ([
-                    "en_attente_reception",
-                    "attente_beneficiaire",
-                    "paiement_partiel",
-                    "en_cours_paiement"
-                ].includes(req.statut) && recu === 0) {
-                    updates[`${chemin}/statut`] = "en_attente_jumelage";
+                if (estPrioritaire || estSecondaire) {
+                    const montantARecevoirTotal = calculerGain(req);
+                    const dejaEngageBenef = getTotalEngageBeneficiaire(uid, demandeId, mapMatches);
+                    const resteARecevoir = Math.max(0, montantARecevoirTotal - dejaEngageBenef);
+
+                    if (montantARecevoirTotal > 0 && resteARecevoir > 0) {
+                        recepteurs.push({
+                            uid,
+                            demandeId,
+                            req,
+                            nom: nomUser,
+                            telephone: telUser,
+                            numeroReception: numReception,
+                            montantARecevoirTotal,
+                            dejaEngageBenef,
+                            resteARecevoir,
+                            priorite: estPrioritaire ? 0 : 1,
+                            ordreDate: nombre(req.dateCycleTermine || req.dateCreation)
+                        });
+                    }
                 }
             }
         }
 
-        for (const [uid, liste] of Object.entries(retraitsParrainage)) {
-            for (const [demandeId, r] of Object.entries(liste || {})) {
-                if (!r || estAnnule(r) || ["termine", "confirme"].includes(r.statut)) continue;
+        // Tri strict par ordre : payeurs par date de contribution, récepteurs par priorité de fin de cycle puis ancienneté
+        payeurs.sort((a, b) => a.dateCreation - b.dateCreation);
+        recepteurs.sort((a, b) => {
+            if (a.priorite !== b.priorite) return a.priorite - b.priorite;
+            return a.ordreDate - b.ordreDate;
+        });
 
-                const totalRetrait = nombre(r.montantRetrait || r.montant);
-                const recu = Math.min(totalRetrait, nombre(r.montantRecu));
-                const resteDispo = Math.max(0, totalRetrait - recu);
-                const chemin = `demandesRetraitParrainage/${uid}/${demandeId}`;
+        const updates = {};
+        let aCreeJumelage = false;
 
-                updates[`${chemin}/montantReserve`] = 0;
-                updates[`${chemin}/montantRestantBeneficiaire`] = resteDispo;
-                if (recu === 0) {
-                    updates[`${chemin}/statut`] = "en_attente_jumelage";
-                }
+        for (const payeur of payeurs) {
+            let budgetPayeur = payeur.resteAJumeler;
+            if (budgetPayeur <= 0) continue;
+
+            let engagePayeurCourant = payeur.dejaEngage;
+            let nbNouveauxMatchesPayeur = 0;
+
+            for (const recepteur of recepteurs) {
+                if (budgetPayeur <= 0) break;
+                if (payeur.uid === recepteur.uid) continue;
+                if (recepteur.resteARecevoir <= 0) continue;
+
+                // Montant exact à payer sur ce jumelage (ex: 10 000 sur 15 000 -> 10 000 ; puis Jean 30 000 -> 5 000 sur Koffi, puis 25 000 sur le suivant)
+                const montantJumelage = Math.min(budgetPayeur, recepteur.resteARecevoir);
+                if (montantJumelage <= 0) continue;
+
+                const matchId = push(ref(db, "jumelages")).key;
+
+                const matchData = {
+                    id: matchId,
+                    montant: montantJumelage,
+                    montantPaiement: montantJumelage,
+                    montantTotalBeneficiaire: recepteur.montantARecevoirTotal,
+                    payeurUid: payeur.uid,
+                    payeurNom: payeur.nom,
+                    payeurTelephone: payeur.telephone,
+                    beneficiaireUid: recepteur.uid,
+                    beneficiaireNom: recepteur.nom,
+                    beneficiaireTelephone: recepteur.telephone,
+                    beneficiaireNumeroReception: recepteur.numeroReception,
+                    demandePayeurId: payeur.demandeId,
+                    demandeBenefId: recepteur.demandeId,
+                    typeDemande: "contribution",
+                    statut: "en_cours_paiement",
+                    nombreDeclarationsDepot: 0,
+                    nombreRefusReception: 0,
+                    dateJumelage: maintenant,
+                    limitePaiement
+                };
+
+                updates[`jumelages/${payeur.uid}/${matchId}`] = {
+                    ...matchData,
+                    role: "payeur"
+                };
+
+                updates[`jumelages/${recepteur.uid}/${matchId}`] = {
+                    ...matchData,
+                    role: "receveur"
+                };
+
+                // Mise à jour du récepteur : reserve augmente de montantJumelage, reste diminue d'autant
+                const nouvelleReserveBenef = recepteur.dejaEngageBenef + montantJumelage;
+                const nouveauResteBenef = Math.max(0, recepteur.montantARecevoirTotal - nouvelleReserveBenef);
+
+                updates[`contributionRequests/${recepteur.uid}/${recepteur.demandeId}/gainPrevu`] =
+                    recepteur.montantARecevoirTotal;
+                updates[`contributionRequests/${recepteur.uid}/${recepteur.demandeId}/montantReserve`] =
+                    nouvelleReserveBenef;
+                updates[`contributionRequests/${recepteur.uid}/${recepteur.demandeId}/montantRestantBeneficiaire`] =
+                    nouveauResteBenef;
+
+                recepteur.dejaEngageBenef = nouvelleReserveBenef;
+                recepteur.resteARecevoir = nouveauResteBenef;
+
+                // Mise à jour des compteurs locaux du payeur
+                engagePayeurCourant += montantJumelage;
+                budgetPayeur = Math.max(0, payeur.montantTotal - engagePayeurCourant);
+                nbNouveauxMatchesPayeur++;
+                aCreeJumelage = true;
+            }
+
+            if (nbNouveauxMatchesPayeur > 0) {
+                const resteFinalPayeur = Math.max(0, payeur.montantTotal - engagePayeurCourant);
+                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/montantInitial`] =
+                    payeur.montantTotal;
+                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/montantAffecte`] =
+                    engagePayeurCourant;
+                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/montantRestant`] =
+                    resteFinalPayeur;
+                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/statut`] =
+                    resteFinalPayeur <= 0 ? "en_attente_confirmation" : "jumelage_partiel";
             }
         }
 
         if (Object.keys(updates).length > 0) {
             await update(ref(db), updates);
-            afficherNotification(
-                "Compteur supprimé : jumelages annulés et places remises en attente.",
-                eventKey
-            );
+            if (aCreeJumelage) {
+                afficherNotification(
+                    "Nouveau jumelage effectué selon l'ordre des récepteurs.",
+                    "jumelage_auto_" + maintenant
+                );
+            }
         }
-    } catch (error) {
-        console.error("Erreur synchronisation suppression compteur :", error);
+    } catch (err) {
+        console.error("Erreur moteur de jumelage :", err);
     } finally {
         if (token) {
             try {
-                await libererVerrou(token);
-            } catch (e) {
-                console.error("Erreur libération verrou :", e);
+                await libererVerrouJumelage(token);
+            } catch (err) {
+                console.error("Erreur libération verrou :", err);
             }
         }
-        synchroCompteurEnCours = false;
+        moteurEnCours = false;
+        if (moteurRelance) {
+            moteurRelance = false;
+            declencherMoteurJumelage(true);
+        }
     }
 }
 
-function surveillerCompteurBase(uid) {
-    if (ecouteCompteur) {
-        ecouteCompteur();
-        ecouteCompteur = null;
+function declencherMoteurJumelage(immediat = false) {
+    if (!currentUserUid) return;
+    if (moteurDebounce) clearTimeout(moteurDebounce);
+
+    if (immediat) {
+        executerMoteurJumelage();
+        return;
     }
-    if (ecouteCompteurSupprime) {
-        ecouteCompteurSupprime();
-        ecouteCompteurSupprime = null;
-    }
 
-    verificationInitialeCompteurFaite = false;
-
-    ecouteCompteur = onValue(
-        ref(db, "system/compteur"),
-        snapshot => {
-            if (snapshot.exists()) {
-                verificationInitialeCompteurFaite = true;
-                compteurActif = true;
-                demarrerCompteCycles();
-                programmerMoteur();
-            } else {
-                compteurActif = false;
-                if (cycleTimer) {
-                    clearInterval(cycleTimer);
-                    cycleTimer = null;
-                }
-                const raison = verificationInitialeCompteurFaite
-                    ? "compteur_absent_" + uid
-                    : "compteur_deja_supprime_" + uid;
-                verificationInitialeCompteurFaite = true;
-                synchroniserSuppressionCompteurAutomatique(raison, false);
-            }
-        },
-        error => {
-            console.error("Erreur écoute compteur :", error);
-        }
-    );
-
-    ecouteCompteurSupprime = onValue(
-        ref(db, "system/compteurSupprimeAt"),
-        snapshot => {
-            const stamp = nombre(snapshot.val());
-            if (!stamp) return;
-            compteurActif = false;
-            if (cycleTimer) {
-                clearInterval(cycleTimer);
-                cycleTimer = null;
-            }
-            if (stamp > dernierResetAutoStamp) {
-                dernierResetAutoStamp = stamp;
-                synchroniserSuppressionCompteurAutomatique("compteur_supprime_" + stamp, false);
-            }
-        },
-        error => {
-            console.error("Erreur écoute compteurSupprimeAt :", error);
-        }
-    );
+    moteurDebounce = setTimeout(() => {
+        executerMoteurJumelage();
+    }, 120);
 }
 
 
@@ -2308,9 +2317,8 @@ $("btnDeconnexion").addEventListener("click", async () => {
     if (!confirm("Voulez-vous vraiment vous déconnecter ?")) return;
 
     try {
+        if (moteurInterval) { clearInterval(moteurInterval); moteurInterval = null; }
         if (ecouteCompte) { ecouteCompte(); ecouteCompte = null; }
-        if (ecouteCompteur) { ecouteCompteur(); ecouteCompteur = null; }
-        if (ecouteCompteurSupprime) { ecouteCompteurSupprime(); ecouteCompteurSupprime = null; }
         if (ecouteMessagesNotifications) { ecouteMessagesNotifications(); ecouteMessagesNotifications = null; }
         if (ecouteGroupeNotifications) { ecouteGroupeNotifications(); ecouteGroupeNotifications = null; }
         await signOut(auth);
@@ -2488,8 +2496,6 @@ function libelleCycle(pct) {
 
 function actualiserComptesCycles() {
 
-    if (!compteurActif) return;
-
     const now = Date.now();
 
     document.querySelectorAll("[data-cycle-end]").forEach(element => {
@@ -2535,7 +2541,7 @@ function actualiserComptesCycles() {
 
 async function verifierCyclesTermines(demandes) {
 
-    if (!currentUserUid || !compteurActif || verificationCyclesEnCours || compteBloque) {
+    if (!currentUserUid || verificationCyclesEnCours || compteBloque) {
         return;
     }
 
@@ -2562,6 +2568,7 @@ async function verifierCyclesTermines(demandes) {
 
     try {
         await update(ref(db), updates);
+        declencherMoteurJumelage(true);
     } catch (error) {
         console.error("Erreur de mise à jour du cycle :", error);
     } finally {
@@ -2573,790 +2580,13 @@ async function verifierCyclesTermines(demandes) {
 function demarrerCompteCycles() {
 
     if (cycleTimer) clearInterval(cycleTimer);
-    if (!compteurActif) return;
 
     actualiserComptesCycles();
 
     cycleTimer = setInterval(() => {
-        if (!compteurActif) return;
         actualiserComptesCycles();
         verifierCyclesTermines(demandesUtilisateur);
     }, 1000);
-
-}
-
-
-/* VERROU DU MOTEUR */
-
-async function prendreVerrou() {
-
-    const token = currentUserUid + "_" + Date.now();
-
-    const resultat = await runTransaction(
-        ref(db, "system/jumelageLock"),
-
-        actuel => {
-
-            if (actuel && Number(actuel.expiresAt || 0) > Date.now()) {
-                return;
-            }
-
-            return {
-                token,
-                expiresAt:Date.now() + 12000
-            };
-
-        },
-
-        { applyLocally:false }
-    );
-
-    if (!resultat.committed) return null;
-
-    return resultat.snapshot.val()?.token === token ? token : null;
-
-}
-
-async function libererVerrou(token) {
-
-    if (!token) return;
-
-    await runTransaction(
-        ref(db, "system/jumelageLock"),
-
-        actuel => {
-            if (!actuel || actuel.token !== token) return;
-            return null;
-        },
-
-        { applyLocally:false }
-    );
-
-}
-
-
-/* CALCUL EXACT DES MONTANTS PARTIELS (SOURCE DE VÉRITÉ : LES JUMELAGES RÉELS) */
-
-function cheminBeneficiaire(benef) {
-    return benef.typeDemande === "retrait_parrainage"
-        ? `demandesRetraitParrainage/${benef.uid}/${benef.demandeId}`
-        : `contributionRequests/${benef.uid}/${benef.demandeId}`;
-}
-
-function calculerGain(req) {
-
-    if (!req) return 0;
-
-    if (req.typeDemande === "retrait_parrainage") {
-        return nombre(req.montantRetrait || req.montant || req.gainPrevu);
-    }
-
-    if (req.gainPrevu !== undefined && req.gainPrevu !== null && Number(req.gainPrevu) > 0) {
-        return nombre(req.gainPrevu);
-    }
-
-    const montant = nombre(req.montantInitial || req.montant);
-    const taux = nombre(req.taux || req.tauxAnnonce);
-
-    if (montant > 0) {
-        return Math.round(montant * (1 + taux / 100));
-    }
-
-    return 0;
-
-}
-
-function calculerEtatReelBeneficiaire(benefUid, demandeId, req, mapMatches) {
-    const gainTotal = calculerGain(req);
-
-    let confirmeMatches = 0;
-    let reserveActiveMatches = 0;
-    let totalMatchesActifsOuConfirmes = 0;
-
-    for (const m of mapMatches.values()) {
-        if (m.beneficiaireUid !== benefUid || m.demandeBenefId !== demandeId) continue;
-        if (["expire", "annule"].includes(m.statut)) continue;
-
-        const part = nombre(m.montantPaiement || m.montant);
-        if (part <= 0) continue;
-
-        totalMatchesActifsOuConfirmes++;
-        if (m.statut === "confirme") {
-            confirmeMatches += part;
-        } else {
-            reserveActiveMatches += part;
-        }
-    }
-
-    const recuReel = totalMatchesActifsOuConfirmes > 0
-        ? Math.min(gainTotal, confirmeMatches)
-        : Math.min(gainTotal, nombre(req.montantRecu));
-
-    const reserveReelle = Math.min(
-        Math.max(0, gainTotal - recuReel),
-        reserveActiveMatches
-    );
-
-    const resteDisponible = Math.max(0, gainTotal - recuReel - reserveReelle);
-
-    return {
-        gainTotal,
-        recuReel,
-        reserveReelle,
-        resteDisponible,
-        totalMatchesActifsOuConfirmes
-    };
-}
-
-function calculerEtatReelPayeur(payeurUid, demandeId, req, mapMatches) {
-    const montantInitial = nombre(req.montantInitial || req.montant);
-    if (montantInitial <= 0) {
-        return {
-            montantInitial: 0,
-            affecteReel: 0,
-            confirmeReel: 0,
-            budgetDisponible: 0,
-            nbMatchesActifs: 0,
-            nbMatchesTotal: 0
-        };
-    }
-
-    let affecteReel = 0;
-    let confirmeReel = 0;
-    let nbMatchesActifs = 0;
-    let nbMatchesTotal = 0;
-
-    for (const m of mapMatches.values()) {
-        if (m.payeurUid !== payeurUid || m.demandePayeurId !== demandeId) continue;
-        if (["expire", "annule"].includes(m.statut)) continue;
-
-        const part = nombre(m.montantPaiement || m.montant);
-        if (part <= 0) continue;
-
-        nbMatchesTotal++;
-        affecteReel += part;
-
-        if (m.statut === "confirme") {
-            confirmeReel += part;
-        } else {
-            nbMatchesActifs++;
-        }
-    }
-
-    const affecteBorne = Math.min(montantInitial, affecteReel);
-    const budgetDisponible = Math.max(0, montantInitial - affecteBorne);
-
-    return {
-        montantInitial,
-        affecteReel: affecteBorne,
-        confirmeReel: Math.min(montantInitial, confirmeReel),
-        budgetDisponible,
-        nbMatchesActifs,
-        nbMatchesTotal
-    };
-}
-
-
-/* RÉCONCILIATION ET SYNCHRONISATION COMPLÈTE DES DEMANDES ET JUMELAGES */
-
-function reconcilierEtSynchroniserTout({
-    users,
-    toutesDemandes,
-    mapMatches,
-    retraitsParrainage,
-    maintenant
-}) {
-    const updates = {};
-    const payeursABloquer = new Set();
-    const beneficiairesRejumeles = [];
-
-    for (const m of mapMatches.values()) {
-        const payeurUid = m.payeurUid;
-        const benefUid = m.beneficiaireUid;
-
-        if (payeurUid && m.copies[payeurUid] && m.copies[payeurUid].statut !== m.statut) {
-            updates[`jumelages/${payeurUid}/${m.id}/statut`] = m.statut;
-        }
-        if (benefUid && m.copies[benefUid] && m.copies[benefUid].statut !== m.statut) {
-            updates[`jumelages/${benefUid}/${m.id}/statut`] = m.statut;
-        }
-
-        if (["confirme", "expire", "annule"].includes(m.statut)) continue;
-
-        const limite = nombre(m.limitePaiement);
-        if (limite > 0 && maintenant >= limite && m.statut !== "paiement_declare") {
-            m.statut = "expire";
-            if (payeurUid) {
-                payeursABloquer.add(payeurUid);
-                updates[`jumelages/${payeurUid}/${m.id}/statut`] = "expire";
-                updates[`jumelages/${payeurUid}/${m.id}/dateExpiration`] = maintenant;
-                updates[`jumelages/${payeurUid}/${m.id}/penaliteAppliquee`] = true;
-            }
-            if (benefUid) {
-                updates[`jumelages/${benefUid}/${m.id}/statut`] = "expire";
-                updates[`jumelages/${benefUid}/${m.id}/dateExpiration`] = maintenant;
-                if (benefUid === currentUserUid) {
-                    beneficiairesRejumeles.push({
-                        matchId: m.id,
-                        montant: nombre(m.montantPaiement || m.montant)
-                    });
-                }
-            }
-        }
-    }
-
-    payeursABloquer.forEach(payeurUid => {
-        const userPayeur = users[payeurUid] || {};
-        const motifSysteme = "Paiement non effectué dans le délai de 24 h.";
-
-        if (userPayeur.statut !== "bloque") {
-            userPayeur.statut = "bloque";
-            userPayeur.motifBlocage = motifSysteme;
-            updates[`users/${payeurUid}/statut`] = "bloque";
-            updates[`users/${payeurUid}/motifBlocage`] = motifSysteme;
-            updates[`users/${payeurUid}/dateBlocageAuto`] = maintenant;
-            updates[`system/comptesBloques/${payeurUid}`] = {
-                dateBlocage: maintenant,
-                motif: motifSysteme,
-                bloquePar: "algorithme_24h_sync"
-            };
-            updates[`system/historiqueBlocages/${payeurUid}/${maintenant}`] = {
-                dateBlocage: maintenant,
-                motif: motifSysteme,
-                nom: userPayeur.nom || userPayeur.fullName || "Membre",
-                bloquePar: "algorithme_24h_sync"
-            };
-        }
-
-        for (const m of mapMatches.values()) {
-            if (m.payeurUid !== payeurUid) continue;
-            if (["confirme", "expire", "annule"].includes(m.statut)) continue;
-
-            m.statut = "expire";
-            updates[`jumelages/${payeurUid}/${m.id}/statut`] = "expire";
-            updates[`jumelages/${payeurUid}/${m.id}/dateExpiration`] = maintenant;
-            updates[`jumelages/${payeurUid}/${m.id}/penaliteAppliquee`] = true;
-
-            if (m.beneficiaireUid) {
-                updates[`jumelages/${m.beneficiaireUid}/${m.id}/statut`] = "expire";
-                updates[`jumelages/${m.beneficiaireUid}/${m.id}/dateExpiration`] = maintenant;
-            }
-        }
-
-        const demandesPayeur = toutesDemandes[payeurUid] || {};
-        for (const [demandeId, d] of Object.entries(demandesPayeur)) {
-            if (!d || estAnnule(d) || d.statut === "termine") continue;
-            if (["en_attente_jumelage", "jumelage_partiel", "en_attente_confirmation", "en_attente_verification", "en_attente_validation"].includes(d.statut)) {
-                d.statut = "annule";
-                d.montantRestant = 0;
-                updates[`contributionRequests/${payeurUid}/${demandeId}/statut`] = "annule";
-                updates[`contributionRequests/${payeurUid}/${demandeId}/montantRestant`] = 0;
-                updates[`contributionRequests/${payeurUid}/${demandeId}/motifAnnulation`] = motifSysteme;
-                updates[`contributionRequests/${payeurUid}/${demandeId}/dateAnnulation`] = maintenant;
-            }
-        }
-    });
-
-    for (const [uid, liste] of Object.entries(toutesDemandes || {})) {
-        for (const [demandeId, req] of Object.entries(liste || {})) {
-            if (!req || estAnnule(req) || req.statut === "termine") continue;
-
-            const chemin = `contributionRequests/${uid}/${demandeId}`;
-
-            if (["en_attente_jumelage", "jumelage_partiel", "en_attente_confirmation"].includes(req.statut)) {
-                const etatPayeur = calculerEtatReelPayeur(uid, demandeId, req, mapMatches);
-
-                if (nombre(req.montantInitial) !== etatPayeur.montantInitial) {
-                    req.montantInitial = etatPayeur.montantInitial;
-                    updates[`${chemin}/montantInitial`] = etatPayeur.montantInitial;
-                }
-                if (nombre(req.montantAffecte) !== etatPayeur.affecteReel) {
-                    req.montantAffecte = etatPayeur.affecteReel;
-                    updates[`${chemin}/montantAffecte`] = etatPayeur.affecteReel;
-                }
-                if (nombre(req.montantRestant) !== etatPayeur.budgetDisponible) {
-                    req.montantRestant = etatPayeur.budgetDisponible;
-                    updates[`${chemin}/montantRestant`] = etatPayeur.budgetDisponible;
-                }
-
-                let statutPayeurAttendu = req.statut;
-                if (etatPayeur.budgetDisponible <= 0 && etatPayeur.nbMatchesActifs === 0 && etatPayeur.confirmeReel >= etatPayeur.montantInitial && etatPayeur.montantInitial > 0) {
-                    const jours = dureeCycle(req) || 25;
-                    statutPayeurAttendu = "en_cours";
-                    req.statut = "en_cours";
-                    req.dateDebutCycle = maintenant;
-                    req.dateFinCycle = maintenant + jours * 86400000;
-                    updates[`${chemin}/statut`] = "en_cours";
-                    updates[`${chemin}/dateDebutCycle`] = req.dateDebutCycle;
-                    updates[`${chemin}/dateFinCycle`] = req.dateFinCycle;
-                } else if (etatPayeur.affecteReel === 0) {
-                    statutPayeurAttendu = "en_attente_jumelage";
-                } else if (etatPayeur.budgetDisponible > 0) {
-                    statutPayeurAttendu = "jumelage_partiel";
-                } else {
-                    statutPayeurAttendu = "en_attente_confirmation";
-                }
-
-                if (req.statut !== statutPayeurAttendu) {
-                    req.statut = statutPayeurAttendu;
-                    updates[`${chemin}/statut`] = statutPayeurAttendu;
-                }
-            }
-
-            const statutsBeneficiaires = [
-                "en_attente_reception",
-                "attente_beneficiaire",
-                "paiement_partiel",
-                "en_cours_paiement",
-                "en_attente_reception_benefices"
-            ];
-
-            if (statutsBeneficiaires.includes(req.statut)) {
-                const etatBenef = calculerEtatReelBeneficiaire(uid, demandeId, req, mapMatches);
-
-                if (etatBenef.gainTotal > 0) {
-                    if (nombre(req.gainPrevu) !== etatBenef.gainTotal) {
-                        req.gainPrevu = etatBenef.gainTotal;
-                        updates[`${chemin}/gainPrevu`] = etatBenef.gainTotal;
-                    }
-                    if (nombre(req.montantRecu) !== etatBenef.recuReel) {
-                        req.montantRecu = etatBenef.recuReel;
-                        updates[`${chemin}/montantRecu`] = etatBenef.recuReel;
-                    }
-                    if (nombre(req.montantReserve) !== etatBenef.reserveReelle) {
-                        req.montantReserve = etatBenef.reserveReelle;
-                        updates[`${chemin}/montantReserve`] = etatBenef.reserveReelle;
-                    }
-                    if (nombre(req.montantRestantBeneficiaire) !== etatBenef.resteDisponible) {
-                        req.montantRestantBeneficiaire = etatBenef.resteDisponible;
-                        updates[`${chemin}/montantRestantBeneficiaire`] = etatBenef.resteDisponible;
-                    }
-
-                    if (etatBenef.recuReel >= etatBenef.gainTotal && etatBenef.reserveReelle === 0) {
-                        if (req.statut === "en_attente_reception_benefices") {
-                            req.statut = "termine";
-                            updates[`${chemin}/statut`] = "termine";
-                            updates[`${chemin}/dateReceptionComplete`] = maintenant;
-                        } else {
-                            const jours = dureeCycle(req) || 25;
-                            req.statut = "en_cours";
-                            req.dateDebutCycle = maintenant;
-                            req.dateFinCycle = maintenant + jours * 86400000;
-                            updates[`${chemin}/statut`] = "en_cours";
-                            updates[`${chemin}/dateDebutCycle`] = req.dateDebutCycle;
-                            updates[`${chemin}/dateFinCycle`] = req.dateFinCycle;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    for (const [uid, liste] of Object.entries(retraitsParrainage || {})) {
-        for (const [demandeId, r] of Object.entries(liste || {})) {
-            if (!r || estAnnule(r) || ["termine", "confirme"].includes(r.statut)) continue;
-
-            const retraitAvecType = { ...r, typeDemande: "retrait_parrainage" };
-            const etatRetrait = calculerEtatReelBeneficiaire(uid, demandeId, retraitAvecType, mapMatches);
-            const chemin = `demandesRetraitParrainage/${uid}/${demandeId}`;
-
-            if (etatRetrait.gainTotal > 0) {
-                if (nombre(r.montantRecu) !== etatRetrait.recuReel) {
-                    r.montantRecu = etatRetrait.recuReel;
-                    updates[`${chemin}/montantRecu`] = etatRetrait.recuReel;
-                }
-                if (nombre(r.montantReserve) !== etatRetrait.reserveReelle) {
-                    r.montantReserve = etatRetrait.reserveReelle;
-                    updates[`${chemin}/montantReserve`] = etatRetrait.reserveReelle;
-                }
-                if (nombre(r.montantRestantBeneficiaire) !== etatRetrait.resteDisponible) {
-                    r.montantRestantBeneficiaire = etatRetrait.resteDisponible;
-                    updates[`${chemin}/montantRestantBeneficiaire`] = etatRetrait.resteDisponible;
-                }
-
-                let statutRetraitAttendu = r.statut;
-                if (etatRetrait.recuReel >= etatRetrait.gainTotal && etatRetrait.reserveReelle === 0) {
-                    statutRetraitAttendu = "termine";
-                    updates[`${chemin}/dateReceptionComplete`] = maintenant;
-                } else if (etatRetrait.reserveReelle === 0 && etatRetrait.recuReel === 0) {
-                    statutRetraitAttendu = "en_attente_jumelage";
-                } else if (etatRetrait.resteDisponible > 0) {
-                    statutRetraitAttendu = "jumelage_partiel";
-                } else {
-                    statutRetraitAttendu = "en_attente_reception";
-                }
-
-                if (r.statut !== statutRetraitAttendu) {
-                    r.statut = statutRetraitAttendu;
-                    updates[`${chemin}/statut`] = statutRetraitAttendu;
-                }
-            }
-        }
-    }
-
-    return { updates, beneficiairesRejumeles };
-}
-
-
-/* MOTEUR DE JUMELAGE AUTOMATIQUE */
-
-async function creerCommissionParrainage({ filleulUid, filleulNom, parrainUid, demandeId, montant, numeroCycle }) {
-
-    if (!parrainUid || parrainUid === filleulUid) return;
-
-    const taux = numeroCycle === 1 ? 10 : numeroCycle === 5 ? 7 : 0;
-    if (!taux) return;
-
-    const commissionRef = ref(db, `commissionsParrainage/${parrainUid}/${filleulUid}_${demandeId}`);
-
-    const existante = await get(commissionRef);
-    if (existante.exists()) return;
-
-    const montantCommission = Math.round(montant * taux / 100);
-
-    await set(commissionRef, {
-        id: filleulUid + "_" + demandeId,
-        filleulUid,
-        filleulNom: filleulNom || "Membre",
-        demandeId,
-        cycleNumero: numeroCycle,
-        taux,
-        montant,
-        montantCommission,
-        statut: "creditee",
-        dateCreation: Date.now()
-    });
-
-    await runTransaction(
-        ref(db, `users/${parrainUid}/soldeParrainageDisponible`),
-        actuel => Number(actuel || 0) + montantCommission
-    );
-}
-
-async function verifierEtDeclencherJumelagesGlobal() {
-
-    if (!currentUserUid || !compteurActif) return;
-
-    if (moteurEnCours) {
-        moteurRelanceDemandee = true;
-        return;
-    }
-
-    moteurEnCours = true;
-    moteurRelanceDemandee = false;
-
-    let token = null;
-
-    try {
-
-        token = await prendreVerrou();
-
-        if (!token) return;
-
-        const resultats = await Promise.all([
-            get(ref(db, "users")),
-            get(ref(db, "contributionRequests")),
-            get(ref(db, "jumelages")),
-            get(ref(db, "demandesRetraitParrainage"))
-        ]);
-
-        const users = resultats[0].val() || {};
-        const toutesDemandes = resultats[1].val() || {};
-        const tousMatches = resultats[2].val() || {};
-        const retraitsParrainage = resultats[3].val() || {};
-
-        for (const [uid, u] of Object.entries(users)) {
-            if (u?.numeroReception) cacheNumerosReception[uid] = u.numeroReception;
-        }
-
-        const maintenant = Date.now();
-        const mapMatches = normaliserTousMatches(tousMatches);
-
-        const { updates: updatesReconciliation, beneficiairesRejumeles } =
-            reconcilierEtSynchroniserTout({
-                users,
-                toutesDemandes,
-                mapMatches,
-                retraitsParrainage,
-                maintenant
-            });
-
-        if (beneficiairesRejumeles.length > 0) {
-            beneficiairesRejumeles.forEach(info => {
-                afficherNotification(
-                    `Délai de 24 h dépassé : le contributeur a été bloqué, le jumelage de ${formatCFA(info.montant)} annulé et le rejumelage relancé.`,
-                    "auto_expire_rejumel_" + info.matchId
-                );
-            });
-        }
-
-        if (users[currentUserUid]?.statut === "bloque") {
-            if (Object.keys(updatesReconciliation).length > 0) {
-                await update(ref(db), updatesReconciliation);
-            }
-            return;
-        }
-
-        const payeurs = [];
-        const beneficiaires = [];
-
-        for (const [uid, liste] of Object.entries(retraitsParrainage)) {
-            const user = users[uid];
-            if (!user || user.statut === "bloque" || !user.numeroReception) continue;
-
-            for (const [id, r] of Object.entries(liste || {})) {
-                if (!r || estAnnule(r) || ["termine", "confirme"].includes(r.statut)) continue;
-                if (!["en_attente_jumelage", "jumelage_partiel", "en_attente_reception"].includes(r.statut)) continue;
-
-                const retraitAvecType = { ...r, typeDemande: "retrait_parrainage" };
-                const etat = calculerEtatReelBeneficiaire(uid, id, retraitAvecType, mapMatches);
-                if (etat.gainTotal <= 0 || etat.resteDisponible <= 0) continue;
-
-                beneficiaires.push({
-                    ...retraitAvecType,
-                    uid,
-                    demandeId: id,
-                    nom: user.nom || user.fullName || user.name || "Membre",
-                    telephone: user.telephone || user.phone || "",
-                    numeroReception: user.numeroReception,
-                    gainCalcule: etat.gainTotal,
-                    montantRecu: etat.recuReel,
-                    montantReserve: etat.reserveReelle,
-                    resteDisponible: etat.resteDisponible,
-                    prioriteRetrait: 0
-                });
-            }
-        }
-
-        for (const [uid, liste] of Object.entries(toutesDemandes)) {
-            const user = users[uid];
-            if (!user || user.statut === "bloque") continue;
-
-            for (const [id, req] of Object.entries(liste || {})) {
-                if (!req || estAnnule(req) || req.statut === "termine") continue;
-
-                const item = {
-                    ...req,
-                    uid,
-                    demandeId: id,
-                    nom: user.nom || user.fullName || user.name || "Membre",
-                    telephone: user.telephone || user.phone || "",
-                    numeroReception: user.numeroReception || ""
-                };
-
-                if (["en_attente_jumelage", "jumelage_partiel"].includes(req.statut)) {
-                    const etatPayeur = calculerEtatReelPayeur(uid, id, req, mapMatches);
-                    if (etatPayeur.budgetDisponible > 0) {
-                        item.montantInitial = etatPayeur.montantInitial;
-                        item.affecteInitial = etatPayeur.affecteReel;
-                        item.budget = etatPayeur.budgetDisponible;
-                        item.nbMatchesExistants = etatPayeur.nbMatchesTotal;
-                        payeurs.push(item);
-                    }
-                }
-
-                const statutsBeneficiaires = [
-                    "en_attente_reception",
-                    "attente_beneficiaire",
-                    "paiement_partiel",
-                    "en_cours_paiement",
-                    "en_attente_reception_benefices"
-                ];
-
-                if (statutsBeneficiaires.includes(req.statut)) {
-                    if (!user.numeroReception) continue;
-
-                    const etat = calculerEtatReelBeneficiaire(uid, id, req, mapMatches);
-
-                    if (etat.gainTotal <= 0 || etat.recuReel + etat.reserveReelle > etat.gainTotal) {
-                        continue;
-                    }
-
-                    if (etat.resteDisponible > 0) {
-                        item.gainCalcule = etat.gainTotal;
-                        item.montantRecu = etat.recuReel;
-                        item.montantReserve = etat.reserveReelle;
-                        item.resteDisponible = etat.resteDisponible;
-                        item.prioriteRetrait = 1;
-                        beneficiaires.push(item);
-                    }
-                }
-            }
-        }
-
-        payeurs.sort((a, b) => nombre(a.dateCreation) - nombre(b.dateCreation));
-        beneficiaires.sort((a, b) => {
-            if (a.prioriteRetrait !== b.prioriteRetrait) {
-                return a.prioriteRetrait - b.prioriteRetrait;
-            }
-            return nombre(a.dateCycleTermine || a.dateCreation) -
-                nombre(b.dateCycleTermine || b.dateCreation);
-        });
-
-        const updates = { ...updatesReconciliation };
-        const limite = maintenant + 24 * 60 * 60 * 1000;
-        const commissionsAFaire = [];
-
-        for (const payeur of payeurs) {
-            let budget = nombre(payeur.budget);
-            if (budget <= 0) continue;
-
-            const montantInitial = nombre(payeur.montantInitial);
-            let montantAffecte = nombre(payeur.affecteInitial);
-            let nombreNouveaux = 0;
-
-            const groupeId =
-                payeur.groupeJumelageId ||
-                push(ref(db, "jumelageGroupes")).key;
-
-            for (const benef of beneficiaires) {
-                if (budget <= 0) break;
-                if (payeur.uid === benef.uid) continue;
-
-                const disponible = nombre(benef.resteDisponible);
-                if (disponible <= 0) continue;
-
-                const montantPaiement = Math.min(budget, disponible);
-                if (montantPaiement <= 0) continue;
-
-                const nouvelleReserve = nombre(benef.montantReserve) + montantPaiement;
-                const totalEngageBenef = nombre(benef.montantRecu) + nouvelleReserve;
-
-                if (totalEngageBenef > benef.gainCalcule) {
-                    continue;
-                }
-
-                const matchId = push(ref(db, "jumelages")).key;
-
-                const match = {
-                    id: matchId,
-                    groupeId,
-                    montant: montantPaiement,
-                    montantPaiement,
-                    gainTotalBeneficiaire: benef.gainCalcule,
-                    payeurUid: payeur.uid,
-                    payeurNom: payeur.nom,
-                    payeurTelephone: payeur.telephone,
-                    beneficiaireUid: benef.uid,
-                    beneficiaireNom: benef.nom,
-                    beneficiaireTelephone: benef.telephone,
-                    beneficiaireNumeroReception: benef.numeroReception || "",
-                    demandePayeurId: payeur.demandeId,
-                    demandeBenefId: benef.demandeId,
-                    typeDemande: benef.typeDemande || "contribution",
-                    statut: "en_cours_paiement",
-                    nombreDeclarationsDepot: 0,
-                    nombreRefusReception: 0,
-                    dateJumelage: maintenant,
-                    limitePaiement: limite
-                };
-
-                updates[`jumelages/${payeur.uid}/${matchId}`] = { ...match, role: "payeur" };
-                updates[`jumelages/${benef.uid}/${matchId}`] = { ...match, role: "receveur" };
-
-                const nouveauReste = Math.max(0, benef.gainCalcule - nombre(benef.montantRecu) - nouvelleReserve);
-
-                updates[`${cheminBeneficiaire(benef)}/montantReserve`] = nouvelleReserve;
-                updates[`${cheminBeneficiaire(benef)}/montantRestantBeneficiaire`] = nouveauReste;
-                updates[`${cheminBeneficiaire(benef)}/gainPrevu`] = benef.gainCalcule;
-
-                if (benef.typeDemande === "retrait_parrainage") {
-                    updates[`${cheminBeneficiaire(benef)}/statut`] =
-                        nouveauReste > 0 ? "jumelage_partiel" : "en_attente_reception";
-                } else if (benef.statut !== "en_attente_reception_benefices") {
-                    updates[`${cheminBeneficiaire(benef)}/statut`] = "en_attente_reception";
-                }
-
-                budget = Math.max(0, budget - montantPaiement);
-                montantAffecte = Math.min(montantInitial, montantAffecte + montantPaiement);
-                nombreNouveaux++;
-
-                benef.montantReserve = nouvelleReserve;
-                benef.resteDisponible = nouveauReste;
-            }
-
-            if (nombreNouveaux > 0) {
-                commissionsAFaire.push({
-                    payeur,
-                    montantInitial,
-                    nombreCycles: Object.keys(toutesDemandes[payeur.uid] || {}).length
-                });
-
-                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/montantInitial`] = montantInitial;
-                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/montantRestant`] = budget;
-                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/montantAffecte`] = montantAffecte;
-                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/groupeJumelageId`] = groupeId;
-                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/nombreBeneficiaires`] =
-                    nombre(payeur.nbMatchesExistants) + nombreNouveaux;
-                updates[`contributionRequests/${payeur.uid}/${payeur.demandeId}/statut`] =
-                    budget <= 0 ? "en_attente_confirmation" : "jumelage_partiel";
-            }
-        }
-
-        if (Object.keys(updates).length > 0) {
-            await update(ref(db), updates);
-
-            await Promise.allSettled(
-                commissionsAFaire.map(c =>
-                    creerCommissionParrainage({
-                        filleulUid: c.payeur.uid,
-                        filleulNom: c.payeur.nom,
-                        parrainUid: users[c.payeur.uid]?.parrainUid,
-                        demandeId: c.payeur.demandeId,
-                        montant: c.montantInitial,
-                        numeroCycle: c.nombreCycles
-                    })
-                )
-            );
-        }
-
-    } catch (error) {
-
-        console.error("Erreur moteur :", error);
-
-    } finally {
-
-        if (token) {
-            try {
-                await libererVerrou(token);
-            } catch (error) {
-                console.error("Erreur de libération du verrou :", error);
-            }
-        }
-
-        moteurEnCours = false;
-
-        if (moteurRelanceDemandee && compteurActif) {
-            moteurRelanceDemandee = false;
-            programmerMoteur(true);
-        }
-
-    }
-
-}
-
-
-/* PROGRAMMATION RAPIDE DU MOTEUR */
-
-function programmerMoteur(immediat = false) {
-
-    if (!currentUserUid) return;
-
-    if (!compteurActif) {
-        synchroniserSuppressionCompteurAutomatique("sync_sur_donnees_" + currentUserUid, false);
-        return;
-    }
-
-    if (moteurDebounce) clearTimeout(moteurDebounce);
-
-    if (immediat) {
-        verifierEtDeclencherJumelagesGlobal();
-        return;
-    }
-
-    moteurDebounce = setTimeout(() => {
-        verifierEtDeclencherJumelagesGlobal();
-    }, 100);
 
 }
 
@@ -3491,7 +2721,7 @@ window.envoyerPreuveJumelage = async function(matchId) {
 };
 
 
-/* LE PAYEUR DÉCLARE SON DÉPÔT (MAX 2 FOIS ; BLOCAGE AUTO DÈS LA 3E TENTATIVE) */
+/* LE PAYEUR DÉCLARE SON DÉPÔT */
 
 window.declarerDepot = async function(matchId) {
 
@@ -3567,17 +2797,7 @@ window.declarerDepot = async function(matchId) {
         );
 
         if (depassementLimite) {
-            const motifBlocage = "Limite de 2 déclarations de dépôt dépassée sur un jumelage.";
-            await bloquerContributeurAutomatiquement(
-                currentUserUid,
-                motifBlocage,
-                "limite_declarations_depot"
-            );
-            afficherNotification(
-                "Votre compte a été bloqué automatiquement : nombre maximum de déclarations de dépôt (2) dépassé.",
-                "blocage_depot_" + matchId
-            );
-            alert("Vous avez dépassé la limite de 2 déclarations de dépôt. Votre compte a été bloqué automatiquement.");
+            alert("Vous avez dépassé la limite de 2 déclarations de dépôt sur ce jumelage.");
             return;
         }
 
@@ -3638,7 +2858,7 @@ window.declarerDepot = async function(matchId) {
 };
 
 
-/* LE BÉNÉFICIAIRE CONFIRME LA RÉCEPTION */
+/* LE BÉNÉFICIAIRE CONFIRME LA RÉCEPTION ET DÉMARRE LE COMPTEUR DU CONTRIBUTEUR */
 
 window.confirmerBienRecu = async function(matchId) {
 
@@ -3855,6 +3075,7 @@ window.confirmerBienRecu = async function(matchId) {
         ] = maintenant;
 
 
+        // Démarrage du compteur de cycle côté contributeur (payeur) dès confirmation de réception
         const payeurReqRef = ref(
             db,
             `contributionRequests/${match.payeurUid}/${match.demandePayeurId}`
@@ -3915,7 +3136,7 @@ window.confirmerBienRecu = async function(matchId) {
         await update(ref(db), updates);
 
         afficherNotification(
-            "Un paiement a été confirmé.",
+            "Un paiement a été confirmé : le compteur du contributeur est actif.",
             "reception_" + matchId
         );
 
@@ -3946,7 +3167,7 @@ window.confirmerBienRecu = async function(matchId) {
 
         }
 
-        programmerMoteur(true);
+        declencherMoteurJumelage(true);
 
     } catch (error) {
 
@@ -3962,7 +3183,7 @@ window.confirmerBienRecu = async function(matchId) {
 };
 
 
-/* LE BÉNÉFICIAIRE SIGNALE UN PAIEMENT NON REÇU (BLOCAGE AUTO DU CONTRIBUTEUR DÈS 2 FOIS) */
+/* LE BÉNÉFICIAIRE SIGNALE UN PAIEMENT NON REÇU */
 
 window.refuserReception = async function(matchId) {
 
@@ -3980,7 +3201,7 @@ window.refuserReception = async function(matchId) {
 
     if (motif === null) return;
 
-    if (!confirm("Confirmer que vous n'avez pas reçu ce paiement ? Au bout de 2 signalements, le compte du contributeur sera bloqué automatiquement.")) {
+    if (!confirm("Confirmer que vous n'avez pas reçu ce paiement ?")) {
         return;
     }
 
@@ -4037,32 +3258,13 @@ window.refuserReception = async function(matchId) {
             [`jumelages/${match.payeurUid}/${matchId}/limitePaiement`]: nouvelleLimite
         });
 
-        if (nbRefus >= MAX_REFUS_RECEPTION && match.payeurUid) {
-            const motifBlocage = `Paiement non reçu signalé ${nbRefus} fois par le bénéficiaire (${motifFinal}).`;
-            await bloquerContributeurAutomatiquement(
-                match.payeurUid,
-                motifBlocage,
-                "refus_reception_2_fois"
-            );
-
-            afficherNotification(
-                `Paiement non reçu signalé ${nbRefus}/${MAX_REFUS_RECEPTION} fois : le compte du contributeur a été bloqué automatiquement.`,
-                "blocage_refus_" + matchId
-            );
-
-            alert(
-                `Paiement non reçu signalé ${nbRefus} fois : le compte du contributeur a été bloqué automatiquement.`
-            );
-            return;
-        }
-
         afficherNotification(
             `Vous avez signalé un paiement non reçu (${nbRefus}/${MAX_REFUS_RECEPTION}). Le payeur a été prévenu.`,
             "refus_" + matchId + "_" + nbRefus
         );
 
         alert(
-            `Le payeur a été informé qu'il n'a pas été reçu (${nbRefus}/${MAX_REFUS_RECEPTION}). Au prochain signalement, son compte sera bloqué automatiquement.`
+            `Le payeur a été informé que le paiement n'a pas été reçu (${nbRefus}/${MAX_REFUS_RECEPTION}).`
         );
 
     } catch (error) {
@@ -4587,7 +3789,7 @@ function construireCarteJumelage(match, maintenant) {
                 ? `
                     <p class="payment-warning">
                         <i class="fa-solid fa-triangle-exclamation"></i>
-                        Délai de 24 h dépassé : blocage et annulation automatiques en cours...
+                        Délai de 24 h dépassé.
                     </p>
                 `
                 : ""
@@ -4897,7 +4099,7 @@ $("jumelagesActifsContainer").addEventListener(
 );
 
 
-/* HISTORIQUE (CALCUL PARTIEL SYNCHRONISÉ AVEC LES JUMELAGES RÉELS) */
+/* HISTORIQUE */
 
 async function synchroniserProgressionParrain(demandes) {
 
@@ -5284,7 +4486,7 @@ function afficherRetraitsParrainage(data) {
                     ${echapper(new Date(nombre(r.dateCreation)).toLocaleString("fr-FR"))}
                 </p>
                 ${recu > 0 ? `<p style="color:var(--gold);font-size:12px;margin-top:6px">Déjà reçu : ${formatF(recu)}</p>` : ""}
-                ${reserve > 0 ? `<p style="color:#66e4b4;font-size:12px;margin-top:6px">Juméle en cours : ${formatF(reserve)}</p>` : ""}
+                ${reserve > 0 ? `<p style="color:#66e4b4;font-size:12px;margin-top:6px">Jumelé en cours : ${formatF(reserve)}</p>` : ""}
                 ${resteAJumeler > 0 && (recu > 0 || reserve > 0) ? `<p style="color:#ffb86b;font-size:12px;margin-top:6px">Reste à jumeler : ${formatF(resteAJumeler)}</p>` : ""}
                 ${r.message ? `<p class="info-label" style="margin-top:6px">${echapper(r.message)}</p>` : ""}
             </div>
@@ -5330,7 +4532,6 @@ onAuthStateChanged(auth, user => {
     ecouteursActifs = true;
 
     surveillerCompte(user.uid);
-    surveillerCompteurBase(user.uid);
     surveillerMessages(user.uid);
     surveillerGroupe(user.uid);
 
@@ -5345,8 +4546,7 @@ onAuthStateChanged(auth, user => {
             actualiserStatistiques(demandesUtilisateur, matchesUtilisateur);
             afficherHistorique(demandesUtilisateur);
             verifierCyclesTermines(demandesUtilisateur);
-
-            programmerMoteur(true);
+            declencherMoteurJumelage(true);
 
         },
 
@@ -5366,8 +4566,7 @@ onAuthStateChanged(auth, user => {
             actualiserStatistiques(demandesUtilisateur, matchesUtilisateur);
             afficherJumelages(Object.values(matchesUtilisateur));
             afficherHistorique(demandesUtilisateur);
-
-            programmerMoteur();
+            declencherMoteurJumelage();
 
         },
 
@@ -5382,7 +4581,6 @@ onAuthStateChanged(auth, user => {
         snapshot => {
             const data = snapshot.val() || {};
             afficherRetraitsParrainage(data);
-            programmerMoteur(true);
         },
 
         error => {
@@ -5391,26 +4589,14 @@ onAuthStateChanged(auth, user => {
     );
 
     onValue(
-        ref(db, "demandesRetraitParrainage"),
-
-        () => {
-            programmerMoteur(true);
-        },
-
-        error => {
-            console.error("Erreur écoute globale des retraits parrainage :", error);
-        }
-    );
-
-    onValue(
         ref(db, "contributionRequests"),
 
         () => {
-            programmerMoteur(true);
+            declencherMoteurJumelage();
         },
 
         error => {
-            console.error("Erreur écoute globale des contributions :", error);
+            console.error("Erreur écoute globale contributions :", error);
         }
     );
 
@@ -5418,20 +4604,19 @@ onAuthStateChanged(auth, user => {
         ref(db, "jumelages"),
 
         () => {
-            programmerMoteur();
+            declencherMoteurJumelage();
         },
 
         error => {
-            console.error("Erreur écoute globale des jumelages :", error);
+            console.error("Erreur écoute globale jumelages :", error);
         }
     );
 
-    programmerMoteur(true);
+    declencherMoteurJumelage(true);
 
-    if (moteurTimer) clearInterval(moteurTimer);
-
-    moteurTimer = setInterval(() => {
-        programmerMoteur();
+    if (moteurInterval) clearInterval(moteurInterval);
+    moteurInterval = setInterval(() => {
+        declencherMoteurJumelage();
     }, 5000);
 
     demarrerCompteCycles();
