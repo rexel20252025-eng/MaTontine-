@@ -20,6 +20,8 @@
     --text:#f4f1ea;
     --blue:#82b7ff;
     --green:#8fca91;
+    --orange:#ffbd72;
+    --red:#ff8a7a;
 }
 
 * { margin:0; padding:0; box-sizing:border-box; font-family:'Inter',sans-serif; }
@@ -207,7 +209,191 @@ h2 {
     border:1px solid var(--border);
     border-radius:16px;
     padding:16px;
-    margin-bottom:10px;
+    margin-bottom:12px;
+}
+
+/* Style unifié des cartes d'accueil */
+.history-card {
+    background:linear-gradient(145deg,#171a1c,#101314);
+    border:1px solid rgba(228,185,93,.22);
+    border-left:4px solid var(--gold);
+    border-radius:16px;
+    padding:16px;
+    margin-bottom:12px;
+    box-shadow:0 10px 30px rgba(0,0,0,.35);
+}
+
+.history-card.card-jumelage {
+    border-left-color:#66e4b4;
+}
+
+.history-card.card-retrait {
+    border-left-color:var(--blue);
+}
+
+.history-top {
+    display:flex;
+    justify-content:space-between;
+    gap:8px;
+    align-items:center;
+    flex-wrap:wrap;
+}
+
+.history-top strong {
+    font-size:13px;
+    color:var(--gold);
+}
+
+.status {
+    font-size:10px;
+    font-weight:700;
+    padding:5px 10px;
+    border-radius:20px;
+    background:linear-gradient(90deg,rgba(228,185,93,.22),rgba(240,208,131,.12));
+    color:var(--gold-light);
+    border:1px solid rgba(228,185,93,.45);
+    white-space:nowrap;
+}
+
+.status.valide {
+    background:rgba(102,228,180,.16);
+    color:#66e4b4;
+    border-color:rgba(102,228,180,.45);
+}
+
+.status.attente {
+    background:rgba(255,189,114,.16);
+    color:var(--orange);
+    border-color:rgba(255,189,114,.45);
+}
+
+.status.annule {
+    background:rgba(255,138,122,.16);
+    color:var(--red);
+    border-color:rgba(255,138,122,.45);
+}
+
+.progress-box {
+    margin:6px 0 8px;
+}
+
+.progress-head {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:4px;
+}
+
+.progress-label {
+    font-size:10.5px;
+    font-weight:600;
+    color:#66e4b4;
+}
+
+.progress-box .progress-value {
+    font-size:11.5px;
+    font-weight:800;
+    background:linear-gradient(90deg,#e4b95d,#66e4b4);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+}
+
+.progress-track {
+    width:100%;
+    height:7px;
+    border-radius:20px;
+    background:#1a1f1c;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.5);
+    overflow:hidden;
+}
+
+.progress-fill {
+    height:100%;
+    border-radius:20px;
+    background:linear-gradient(90deg,#e4b95d,#66e4b4,#4fd1c5);
+    box-shadow:0 0 10px rgba(102,228,180,.45);
+    transition:width .4s ease;
+}
+
+.cycle-countdown {
+    margin-top:8px;
+    padding:9px 11px;
+    background:linear-gradient(135deg,#2b2110,#17130b);
+    border:1px solid rgba(228,185,93,.32);
+    border-radius:11px;
+}
+
+.cycle-countdown p {
+    font-size:10.5px;
+    color:var(--muted);
+    margin-bottom:3px;
+}
+
+.cycle-countdown p i {
+    color:var(--gold);
+    margin-right:5px;
+}
+
+.cycle-countdown strong {
+    font-size:14px;
+    color:var(--gold-light);
+}
+
+.cycle-end {
+    background:linear-gradient(135deg,#0f2a1f,#101314);
+    border-color:rgba(102,228,180,.4);
+}
+
+.cycle-end p i {
+    color:#66e4b4;
+}
+
+.cycle-end .progress-fill {
+    background:linear-gradient(90deg,#1f9e6e,#66e4b4);
+}
+
+.waiting-pill {
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    margin-top:4px;
+    padding:7px 12px;
+    border-radius:20px;
+    background:rgba(102,228,180,.12);
+    border:1px solid rgba(102,228,180,.35);
+    color:#66e4b4;
+    font-size:12px;
+    font-weight:700;
+}
+
+.jumelage-meta {
+    margin-top:8px;
+    padding:8px 10px;
+    border-radius:10px;
+    background:rgba(255,255,255,.03);
+    border:1px solid rgba(228,185,93,.15);
+    font-size:11.5px;
+    line-height:1.65;
+    color:var(--text);
+}
+
+.jumelage-meta span {
+    color:var(--muted);
+}
+
+.proof-link {
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    margin-top:8px;
+    padding:6px 11px;
+    border-radius:8px;
+    background:#ffffff;
+    color:#111315;
+    font-size:11px;
+    font-weight:700;
+    text-decoration:none;
 }
 
 .card-top {
@@ -234,7 +420,7 @@ h2 {
     color:var(--green);
 }
 
-.badge.bonus {
+.badge.commission {
     background:rgba(130,183,255,.13);
     color:var(--blue);
 }
@@ -264,6 +450,7 @@ h2 {
 .date {
     color:var(--muted);
     font-size:11px;
+    margin-top:8px;
 }
 
 .details-toggle {
@@ -326,7 +513,7 @@ h2 {
 <div class="container">
 
     <h2>Historique complet</h2>
-    <p class="sub">Jumelages, parrainages et bonus, du plus récent au plus ancien.</p>
+    <p class="sub">Contributions, jumelages (en cours ou validés), parrainages et retraits.</p>
 
     <div class="stats">
         <div class="stat-card">
@@ -338,12 +525,12 @@ h2 {
             <h3 id="statMontant">0 F</h3>
         </div>
         <div class="stat-card">
-            <p>Jumelages</p>
-            <h3 id="statJumelages">0</h3>
+            <p>Contributions / Jumelages</p>
+            <h3 id="statJumelages">0 / 0</h3>
         </div>
         <div class="stat-card">
             <p>Solde parrainage disponible</p>
-            <h3 id="statAutres">0</h3>
+            <h3 id="statAutres">0 F</h3>
         </div>
     </div>
 
@@ -351,6 +538,7 @@ h2 {
 
     <div class="tabs">
         <button class="tab active" data-type="tous">Tous</button>
+        <button class="tab" data-type="contribution">Contributions</button>
         <button class="tab" data-type="jumelage">Jumelages</button>
         <button class="tab" data-type="parrainage">Parrainage</button>
         <button class="tab" data-type="commission">Commissions</button>
@@ -358,7 +546,7 @@ h2 {
     </div>
 
     <div class="filters">
-        <input id="recherche" type="text" placeholder="Rechercher un nom, un statut...">
+        <input id="recherche" type="text" placeholder="Rechercher un nom, un montant, un statut...">
         <select id="filtreStatut">
             <option value="">Tous statuts</option>
         </select>
@@ -393,12 +581,12 @@ h2 {
 
 <script type="module">
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
-import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-database.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 
-/* CONFIGURATION FIREBASE (identique à accueil.html) */
+/* CONFIGURATION FIREBASE */
 
 const firebaseConfig = {
     apiKey: "AIzaSyC6dju32G1ILcNaeB4kZc2VltTpJmVIS20",
@@ -415,14 +603,10 @@ const auth = getAuth(app);
 const db = getDatabase(app);
 
 
-/* CHEMINS DES BASES (tous confirmés par les pages de l'application)
-   jumelages : jumelages/{uid}/{matchId}
-   filleuls : parrainages/{uid}/{filleulId}
-   commissions : commissionsParrainage/{uid}/{id}
-   retraits : demandesRetraitParrainage/{uid}/{id}
-   utilisateurs : users/{uid} (codeParrainage, soldeParrainageDisponible, soldeParrainageReserve) */
+/* CHEMINS DES BASES */
 
 const CHEMINS = {
+    contributions: "contributionRequests",
     jumelages: "jumelages",
     filleuls: "parrainages",
     commissions: "commissionsParrainage",
@@ -433,10 +617,13 @@ const CHEMINS = {
 
 /* VARIABLES */
 
-let entrees = [];
+let demandesUtilisateur = {};
+let matchesUtilisateur = {};
+let retraitsUtilisateur = {};
+let parrainageEntrees = [];
 let filtreType = "tous";
 let monSolde = 0;
-let monReserve = 0;
+let cycleTimer = null;
 
 const $ = id => document.getElementById(id);
 
@@ -445,7 +632,7 @@ const $ = id => document.getElementById(id);
 
 function nombre(valeur) {
     const n = Number(valeur);
-    return Number.isFinite(n) ? n : 0;
+    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
 }
 
 function formatF(n) {
@@ -471,38 +658,139 @@ function formaterDate(t) {
     return n > 0 ? new Date(n).toLocaleString("fr-FR") : "Date inconnue";
 }
 
+function dureeCycle(req) {
+    const valeur = req?.cycle || req?.dureeJours || req?.duree || 0;
+    const resultat = String(valeur).match(/\d+/);
+    return Number(resultat ? resultat[0] : 0);
+}
+
+function calculerGain(req) {
+    if (!req) return 0;
+    if (req.typeDemande === "retrait_parrainage") {
+        return nombre(req.montantRetrait || req.montant || req.gainPrevu);
+    }
+    if (req.gainPrevu !== undefined && req.gainPrevu !== null && Number(req.gainPrevu) > 0) {
+        return nombre(req.gainPrevu);
+    }
+    const montant = nombre(req.montantInitial || req.montant);
+    const taux = nombre(req.taux || req.tauxAnnonce);
+    return montant > 0 ? Math.round(montant * (1 + taux / 100)) : 0;
+}
+
+function calculerPourcentageCycle(debut, fin) {
+    if (!debut || !fin || fin <= debut) return 0;
+    const pct = ((Date.now() - debut) / (fin - debut)) * 100;
+    return Math.min(100, Math.max(0, Math.round(pct)));
+}
+
+function libelleCycle(pct) {
+    if (pct >= 100) return "Cycle terminé";
+    if (pct > 0) return "Cycle en cours";
+    return "En cours de progression";
+}
+
+function formaterCompteARebours(dateFin) {
+    const restant = nombre(dateFin) - Date.now();
+    if (!dateFin || restant <= 0) return "Cycle terminé";
+    const jours = Math.floor(restant / 86400000);
+    const heures = Math.floor((restant % 86400000) / 3600000);
+    const minutes = Math.floor((restant % 3600000) / 60000);
+    const secondes = Math.floor((restant % 60000) / 1000);
+    return `${jours}j ${heures}h ${minutes}min ${secondes}s`;
+}
+
+function formaterDelai24h(dateFin) {
+    const restant = nombre(dateFin) - Date.now();
+    if (!dateFin || restant <= 0) return "Délai dépassé";
+    const heures = Math.floor(restant / 3600000);
+    const minutes = Math.floor((restant % 3600000) / 60000);
+    return `${heures}h ${minutes}min`;
+}
+
+function actualiserComptesCycles() {
+    const now = Date.now();
+
+    document.querySelectorAll("[data-cycle-end]").forEach(element => {
+        const dateFin = Number(element.dataset.cycleEnd);
+        const texte = formaterCompteARebours(dateFin);
+        if (element.textContent !== texte) element.textContent = texte;
+        if (dateFin > 0 && now >= dateFin) element.style.color = "#8fca91";
+    });
+
+    document.querySelectorAll("[data-progress-start]").forEach(box => {
+        const pct = calculerPourcentageCycle(
+            Number(box.dataset.progressStart),
+            Number(box.dataset.progressEnd)
+        );
+        const fill = box.querySelector(".progress-fill");
+        const val = box.querySelector(".progress-value");
+        const lbl = box.querySelector(".progress-label");
+        if (fill) fill.style.width = pct + "%";
+        if (val && val.textContent !== pct + " %") val.textContent = pct + " %";
+        const labelText = libelleCycle(pct);
+        if (lbl && lbl.textContent !== labelText) lbl.textContent = labelText;
+    });
+
+    document.querySelectorAll("[data-payment-end]").forEach(element => {
+        const dateFin = Number(element.dataset.paymentEnd);
+        const texte = formaterDelai24h(dateFin);
+        if (element.textContent !== texte) element.textContent = texte;
+        if (dateFin <= now) element.style.color = "#ff8a7a";
+    });
+}
+
+
+/* STATUTS & NORMALISATION */
+
 const LIBELLES_TYPE = {
+    contribution: "Contribution",
     jumelage: "Jumelage",
     parrainage: "Filleul",
     commission: "Commission",
-    retrait: "Retrait"
+    retrait: "Retrait parrainage"
 };
 
 const LIBELLES_STATUT = {
+    en_attente_verification: "En cours de validation",
+    en_attente_validation: "En cours de validation",
     en_attente_jumelage: "En attente de jumelage",
     jumelage_partiel: "Jumelage partiel",
     en_attente_confirmation: "En attente de confirmation",
     en_attente_reception: "En attente de réception",
-    en_cours_paiement: "Paiement en cours",
+    en_cours_paiement: "Pas encore validé (paiement en cours)",
     confirmation_en_cours: "Confirmation en cours",
-    paiement_declare: "Dépôt déclaré",
-    confirme: "Confirmé",
-    en_cours: "En cours",
-    en_attente_reception_benefices: "En attente des bénéfices",
+    paiement_declare: "Dépôt déclaré (à valider)",
+    confirme: "Validé / Confirmé",
+    en_cours: "Contribution en cours",
+    en_attente_reception_benefices: "En attente de réception des bénéfices",
     termine: "Terminé",
     annule: "Annulé",
     annulee: "Annulée",
+    expire: "Expiré",
     rejete: "Rejeté",
     refuse: "Refusé"
 };
 
-function libelleStatut(s) {
+function libelleStatut(s, type = "") {
+    if (type === "jumelage") {
+        const st = String(s || "").toLowerCase();
+        if (st === "confirme") return "Validé / Confirmé";
+        if (st === "paiement_declare") return "Dépôt déclaré (en attente validation)";
+        if (st === "en_cours_paiement") return "Pas encore validé (paiement en cours)";
+        if (st === "confirmation_en_cours") return "Validation en cours";
+    }
     return LIBELLES_STATUT[s] || String(s || "—").replace(/_/g, " ");
 }
 
-/* Ne garde que les champs simples (texte, nombre, booléen) pour l'affichage détaillé */
+function classeStatut(s) {
+    const st = String(s || "").toLowerCase();
+    if (["confirme", "termine"].includes(st)) return "valide";
+    if (["annule", "annulee", "expire", "rejete", "refuse"].includes(st)) return "annule";
+    return "attente";
+}
+
 function detailsSimples(d) {
-    return Object.entries(d)
+    return Object.entries(d || {})
         .filter(([k, v]) =>
             v !== null &&
             typeof v !== "object" &&
@@ -510,79 +798,23 @@ function detailsSimples(d) {
         );
 }
 
-function normaliser(type, cle, d) {
 
-    const dateRef = nombre(
-        premier(d.dateCreation, d.dateJumelage, d.date, d.timestamp, d.createdAt)
-    );
+/* CHARGEMENT PARRAINAGE (FILLEULS, COMMISSIONS, SOLDE) */
 
-    let titre;
-
-    if (type === "jumelage") {
-        titre = d.role === "receveur"
-            ? `Paiement reçu de ${premier(d.payeurNom, "Payeur")}`
-            : `Dépôt à ${premier(d.beneficiaireNom, "Bénéficiaire")}`;
-    } else {
-        titre = premier(d.nom, d.libelle, d.titre, d.description, "Entrée sans libellé");
-    }
-
-    return {
-        type,
-        id: premier(d.id, cle),
-        dateRef,
-        titre: String(titre),
-        montant: nombre(premier(d.montantPaiement, d.montant, d.bonus, d.valeur)),
-        statut: String(premier(d.statut, d.status, "")),
-        details: detailsSimples(d)
-    };
-}
-
-
-function entreeSimple(type, cle, d, titre, montant, dateRef, statut) {
-    const obj = d && typeof d === "object" ? d : {};
-    const e = normaliser(type, cle, obj);
-    e.titre = titre;
-    e.montant = montant;
-    if (dateRef !== undefined) e.dateRef = dateRef;
-    if (statut !== undefined) e.statut = statut;
-    return e;
-}
-
-
-/* CHARGEMENT : uniquement les données de l'utilisateur connecté */
-
-async function charger(uid) {
-
+async function chargerParrainage(uid) {
     const erreurs = [];
-    const toutes = [];
+    const liste = [];
 
-    /* JUMELAGES : chaque match est enregistré en deux copies (payeur et receveur).
-       On ne garde que la copie du payeur pour éviter les doublons. */
-    try {
-        const snap = await get(ref(db, `${CHEMINS.jumelages}/${uid}`));
-        Object.entries(snap.val() || {}).forEach(([matchId, m]) => {
-            if (!m || typeof m !== "object") return;
-            if (m.role !== "payeur" && m.role !== "receveur") return;
-            toutes.push(normaliser("jumelage", matchId, m));
-        });
-    } catch (e) {
-        erreurs.push("jumelages : " + e.message);
-    }
-
-    /* SOLDES DU PARRAINAGE */
     try {
         const profil = await get(ref(db, `${CHEMINS.utilisateurs}/${uid}`));
         const p = profil.val() || {};
         monSolde = nombre(p.soldeParrainageDisponible);
-        monReserve = nombre(p.soldeParrainageReserve);
     } catch (e) {
         erreurs.push("solde : " + e.message);
     }
 
-    /* FILLEULS */
     try {
         const relations = (await get(ref(db, `${CHEMINS.filleuls}/${uid}`))).val() || {};
-
         const profils = await Promise.all(
             Object.keys(relations).map(async id => {
                 const s = await get(ref(db, `${CHEMINS.utilisateurs}/${id}`));
@@ -592,38 +824,45 @@ async function charger(uid) {
 
         profils.forEach(({ id, data, relation }) => {
             const rel = relation && typeof relation === "object" ? relation : {};
-            const nom = data.nom || rel.nom || "Membre";
-            const date = Date.parse(data.dateInscription || rel.dateInscription || "") || 0;
-            toutes.push(entreeSimple("parrainage", id, rel, "Filleul : " + nom, 0, date, ""));
+            const nom = data.nom || data.fullName || rel.nom || "Membre";
+            const dateRaw = data.dateInscription || rel.dateInscription || "";
+            const date = typeof dateRaw === "number" ? dateRaw : (Date.parse(dateRaw) || 0);
+            liste.push({
+                type: "parrainage",
+                id,
+                raw: { ...rel, nom },
+                dateRef: date,
+                titre: "Filleul : " + nom,
+                montant: 0,
+                statut: "actif",
+                details: detailsSimples({ nom, telephone: data.telephone || "", dateInscription: dateRaw })
+            });
         });
     } catch (e) {
         erreurs.push("filleuls : " + e.message);
     }
 
-    /* COMMISSIONS */
     try {
         const snap = await get(ref(db, `${CHEMINS.commissions}/${uid}`));
         Object.entries(snap.val() || {}).forEach(([cle, d]) => {
             if (!d || typeof d !== "object") return;
-            toutes.push(entreeSimple("commission", cle, d, "Commission de parrainage", nombre(d.montantCommission)));
+            const montantComm = nombre(premier(d.montantCommission, d.montant, d.bonus));
+            liste.push({
+                type: "commission",
+                id: cle,
+                raw: d,
+                dateRef: nombre(premier(d.dateCreation, d.date, d.timestamp)),
+                titre: premier(d.libelle, d.titre, "Commission de parrainage"),
+                montant: montantComm,
+                statut: String(premier(d.statut, "confirme")),
+                details: detailsSimples(d)
+            });
         });
     } catch (e) {
         erreurs.push("commissions : " + e.message);
     }
 
-    /* RETRAITS */
-    try {
-        const snap = await get(ref(db, `${CHEMINS.retraits}/${uid}`));
-        Object.entries(snap.val() || {}).forEach(([cle, d]) => {
-            if (!d || typeof d !== "object") return;
-            toutes.push(entreeSimple("retrait", cle, d, "Demande de retrait", nombre(d.montant)));
-        });
-    } catch (e) {
-        erreurs.push("retraits : " + e.message);
-    }
-
-    toutes.sort((a, b) => b.dateRef - a.dateRef);
-    entrees = toutes;
+    parrainageEntrees = liste;
 
     if (erreurs.length) {
         const zone = $("erreur");
@@ -636,13 +875,320 @@ async function charger(uid) {
 }
 
 
-/* FILTRES */
+/* CONSTRUCTION DE TOUTES LES ENTRÉES UNIFIÉES */
+
+function construireToutesEntrees() {
+    const mesMatches = Object.values(matchesUtilisateur || {});
+
+    // 1. Contributions (identique à accueil.html)
+    const contributions = Object.entries(demandesUtilisateur || {})
+        .filter(([, d]) => d && typeof d === "object")
+        .map(([id, d]) => ({
+            type: "contribution",
+            id,
+            raw: { ...d, id },
+            dateRef: nombre(premier(d.dateCreation, d.dateDebutCycle, d.date)),
+            titre: `Cycle ${dureeCycle(d) || "?"} jours (${d.taux || d.tauxAnnonce || "?"}%)`,
+            montant: nombre(premier(d.montantInitial, d.montant)),
+            statut: String(premier(d.statut, "")),
+            details: detailsSimples(d)
+        }));
+
+    // 2. Jumelages (validés et pas encore validés)
+    const jumelages = mesMatches
+        .filter(m => m && typeof m === "object" && ["payeur", "receveur"].includes(m.role))
+        .map(m => ({
+            type: "jumelage",
+            id: m.id || "",
+            raw: m,
+            dateRef: nombre(premier(m.dateJumelage, m.dateCreation, m.date)),
+            titre: m.role === "receveur"
+                ? `Paiement reçu de ${premier(m.payeurNom, "Payeur")}`
+                : `Dépôt à ${premier(m.beneficiaireNom, "Bénéficiaire")}`,
+            montant: nombre(premier(m.montantPaiement, m.montant)),
+            statut: String(premier(m.statut, "en_cours_paiement")),
+            details: detailsSimples(m)
+        }));
+
+    // 3. Retraits de parrainage (identique à accueil.html)
+    const retraits = Object.entries(retraitsUtilisateur || {})
+        .filter(([, r]) => r && typeof r === "object")
+        .map(([id, r]) => ({
+            type: "retrait",
+            id,
+            raw: { ...r, id },
+            dateRef: nombre(premier(r.dateCreation, r.date)),
+            titre: `Retrait parrainage`,
+            montant: nombre(premier(r.montantRetrait, r.montant)),
+            statut: String(premier(r.statut, "en_attente_jumelage")),
+            details: detailsSimples(r)
+        }));
+
+    return [...contributions, ...jumelages, ...retraits, ...parrainageEntrees]
+        .sort((a, b) => b.dateRef - a.dateRef);
+}
+
+
+/* RENDU DES CARTES (ACCUEIL + JUMELAGES + PARRAINAGE) */
+
+function construireCarteContributionAccueil(d) {
+    const statutTexte = libelleStatut(d.statut, "contribution");
+    const gain = calculerGain(d);
+    const montantInitial = nombre(d.montantInitial || d.montant);
+    const mesMatches = Object.values(matchesUtilisateur || {});
+
+    const matchesBenef = mesMatches.filter(m =>
+        m &&
+        m.role === "receveur" &&
+        m.demandeBenefId === d.id &&
+        !["expire", "annule"].includes(String(m.statut || "").toLowerCase())
+    );
+
+    const recu = matchesBenef.length > 0
+        ? Math.min(gain, matchesBenef
+            .filter(m => m.statut === "confirme")
+            .reduce((s, m) => s + nombre(m.montantPaiement || m.montant), 0))
+        : Math.min(gain, nombre(d.montantRecu));
+
+    const reserve = Math.min(
+        Math.max(0, gain - recu),
+        matchesBenef
+            .filter(m => m.statut !== "confirme")
+            .reduce((s, m) => s + nombre(m.montantPaiement || m.montant), 0)
+    );
+
+    const resteAvantReserve = Math.max(0, gain - recu);
+    const resteDisponible = Math.max(0, gain - recu - reserve);
+
+    const matchesPayeur = mesMatches.filter(m =>
+        m &&
+        m.role === "payeur" &&
+        m.demandePayeurId === d.id &&
+        !["expire", "annule"].includes(String(m.statut || "").toLowerCase())
+    );
+    const affectePayeur = matchesPayeur.reduce(
+        (s, m) => s + nombre(m.montantPaiement || m.montant),
+        0
+    );
+    const budgetRestant = ["en_attente_jumelage", "jumelage_partiel", "en_attente_confirmation"].includes(d.statut)
+        ? Math.max(0, montantInitial - affectePayeur)
+        : 0;
+
+    const joursCycle = dureeCycle(d) || 25;
+    const dateFin = nombre(d.dateFinCycle);
+    const dateDebut = nombre(d.dateDebutCycle) || nombre(d.dateCreation) || (dateFin ? dateFin - joursCycle * 86400000 : 0);
+    const finEffective = dateFin || (dateDebut ? dateDebut + joursCycle * 86400000 : 0);
+    const cycleActif = d.statut === "en_cours" && finEffective > 0;
+    const pctInitial = cycleActif ? calculerPourcentageCycle(dateDebut, finEffective) : 0;
+
+    const card = document.createElement("div");
+    card.className = "history-card";
+
+    card.innerHTML = `
+        <div class="history-top">
+            <strong>
+                <i class="fa-solid fa-wallet"></i>
+                Cycle ${echapper(dureeCycle(d) || "?")} jours
+                (${echapper(d.taux || d.tauxAnnonce || "?")}%)
+            </strong>
+            <span class="status ${classeStatut(d.statut)}">
+                ${echapper(statutTexte)}
+            </span>
+        </div>
+
+        <p style="color:var(--muted);font-size:12px;margin-top:9px">
+            Contribué : ${formatF(d.montant)}
+            → Gain : ${formatF(gain)}
+        </p>
+
+        ${recu > 0 ? `<p style="color:var(--gold);font-size:12px;margin-top:7px">Déjà reçu : ${formatF(recu)}</p>` : ""}
+        ${reserve > 0 ? `<p style="color:#66e4b4;font-size:12px;margin-top:7px">En cours de réception (jumelé) : ${formatF(reserve)}</p>` : ""}
+        ${resteAvantReserve > 0 && (recu > 0 || reserve > 0) ? `<p style="color:#ffb86b;font-size:12px;margin-top:7px">Reste à jumeler : ${formatF(resteDisponible)}</p>` : ""}
+        ${budgetRestant > 0 ? `<p style="color:var(--gold);font-size:12px;margin-top:7px">Part restante à jumeler (dépôt) : ${formatF(budgetRestant)}</p>` : ""}
+
+        ${
+            cycleActif
+            ? `
+                <div class="cycle-countdown">
+                    <div class="progress-box" data-progress-start="${dateDebut}" data-progress-end="${finEffective}">
+                        <div class="progress-head">
+                            <span class="progress-label">${libelleCycle(pctInitial)}</span>
+                            <strong class="progress-value">${pctInitial} %</strong>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill" style="width:${pctInitial}%"></div>
+                        </div>
+                    </div>
+                    <p><i class="fa-solid fa-clock"></i> Temps restant du cycle</p>
+                    <strong data-cycle-end="${finEffective}">${formaterCompteARebours(finEffective)}</strong>
+                </div>
+            `
+            : ""
+        }
+
+        ${
+            d.statut === "en_attente_reception_benefices"
+            ? `
+                <div class="cycle-countdown cycle-end">
+                    <div class="progress-box">
+                        <div class="progress-head">
+                            <span class="progress-label">Cycle terminé</span>
+                            <strong class="progress-value">100 %</strong>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill" style="width:100%"></div>
+                        </div>
+                    </div>
+                    <p><i class="fa-solid fa-hourglass-half"></i> Votre cycle est arrivé à son terme.</p>
+                    <span class="waiting-pill">
+                        <i class="fa-solid fa-circle-notch fa-spin"></i>
+                        En attente de réception des bénéfices
+                    </span>
+                </div>
+            `
+            : ""
+        }
+
+        ${
+            d.statut === "termine"
+            ? `
+                <div class="cycle-countdown">
+                    <p><i class="fa-solid fa-circle-check"></i> Tous les bénéfices ont été reçus.</p>
+                    <strong style="font-size:13px;color:#8fca91">Contribution terminée</strong>
+                </div>
+            `
+            : ""
+        }
+
+        <div class="date">${echapper(formaterDate(d.dateCreation))}</div>
+    `;
+
+    return card;
+}
+
+function construireCarteJumelage(m) {
+    const estPayeur = m.role === "payeur";
+    const montant = nombre(m.montantPaiement || m.montant);
+    const statutStr = String(m.statut || "en_cours_paiement").toLowerCase();
+    const estValide = statutStr === "confirme";
+    const enAttente = !estValide && !["annule", "expire"].includes(statutStr);
+    const dateLimite = nombre(m.limitePaiement);
+
+    const card = document.createElement("div");
+    card.className = "history-card card-jumelage";
+
+    card.innerHTML = `
+        <div class="history-top">
+            <strong>
+                <i class="fa-solid ${estPayeur ? "fa-paper-plane" : "fa-hand-holding-dollar"}"></i>
+                ${estPayeur ? "Dépôt à effectuer / effectué" : "Paiement à recevoir / reçu"}
+            </strong>
+            <span class="status ${classeStatut(m.statut)}">
+                ${echapper(libelleStatut(m.statut, "jumelage"))}
+            </span>
+        </div>
+
+        <div class="montant">${formatF(montant)}</div>
+
+        <div class="jumelage-meta">
+            <div><span>${estPayeur ? "Bénéficiaire" : "Payeur"} :</span> <strong>${echapper(estPayeur ? (m.beneficiaireNom || "Membre") : (m.payeurNom || "Membre"))}</strong></div>
+            ${
+                estPayeur && m.beneficiaireNumeroReception
+                ? `<div><span>Numéro de réception :</span> <strong>${echapper(m.beneficiaireNumeroReception)}</strong></div>`
+                : ""
+            }
+            ${
+                !estPayeur && m.payeurTelephone
+                ? `<div><span>Téléphone payeur :</span> <strong>${echapper(m.payeurTelephone)}</strong></div>`
+                : ""
+            }
+            ${
+                m.typeDemande === "retrait_parrainage"
+                ? `<div><span>Type :</span> <strong>Retrait de parrainage</strong></div>`
+                : ""
+            }
+            ${
+                estValide && m.dateConfirmation
+                ? `<div><span>Validé le :</span> <strong>${echapper(formaterDate(m.dateConfirmation))}</strong></div>`
+                : ""
+            }
+        </div>
+
+        ${
+            enAttente && dateLimite > 0
+            ? `
+                <div class="cycle-countdown">
+                    <p><i class="fa-solid fa-clock"></i> Délai 24 h restant</p>
+                    <strong data-payment-end="${dateLimite}">${formaterDelai24h(dateLimite)}</strong>
+                </div>
+            `
+            : ""
+        }
+
+        ${
+            m.preuveUrl
+            ? `<a href="${echapper(m.preuveUrl)}" target="_blank" rel="noopener noreferrer" class="proof-link"><i class="fa-solid fa-receipt"></i> Voir la preuve de paiement</a>`
+            : ""
+        }
+
+        <div class="date">Jumelé le : ${echapper(formaterDate(m.dateJumelage || m.dateCreation))}</div>
+    `;
+
+    return card;
+}
+
+function construireCarteRetraitAccueil(r) {
+    const montantTotal = nombre(r.montantRetrait || r.montant);
+    const mesMatches = Object.values(matchesUtilisateur || {});
+
+    const matchesRetrait = mesMatches.filter(m =>
+        m &&
+        m.role === "receveur" &&
+        m.demandeBenefId === r.id &&
+        !["expire", "annule"].includes(String(m.statut || "").toLowerCase())
+    );
+
+    const recu = matchesRetrait.length > 0
+        ? Math.min(montantTotal, matchesRetrait
+            .filter(m => m.statut === "confirme")
+            .reduce((s, m) => s + nombre(m.montantPaiement || m.montant), 0))
+        : Math.min(montantTotal, nombre(r.montantRecu));
+
+    const reserve = Math.min(
+        Math.max(0, montantTotal - recu),
+        matchesRetrait
+            .filter(m => m.statut !== "confirme")
+            .reduce((s, m) => s + nombre(m.montantPaiement || m.montant), 0)
+    );
+
+    const resteAJumeler = Math.max(0, montantTotal - recu - reserve);
+
+    const card = document.createElement("div");
+    card.className = "history-card card-retrait";
+
+    card.innerHTML = `
+        <div class="history-top">
+            <strong><i class="fa-solid fa-users"></i> Retrait parrainage · ${formatF(montantTotal)}</strong>
+            <span class="status ${classeStatut(r.statut)}">${echapper(libelleStatut(r.statut, "retrait"))}</span>
+        </div>
+        ${recu > 0 ? `<p style="color:var(--gold);font-size:12px;margin-top:8px">Déjà reçu : ${formatF(recu)}</p>` : ""}
+        ${reserve > 0 ? `<p style="color:#66e4b4;font-size:12px;margin-top:6px">Jumelé en cours (non encore validé) : ${formatF(reserve)}</p>` : ""}
+        ${resteAJumeler > 0 ? `<p style="color:#ffb86b;font-size:12px;margin-top:6px">Reste à jumeler : ${formatF(resteAJumeler)}</p>` : ""}
+        <div class="date">${echapper(formaterDate(r.dateCreation))}</div>
+    `;
+
+    return card;
+}
+
+
+/* FILTRES & AFFICHAGE GLOBAL */
 
 function remplirStatuts() {
+    const toutes = construireToutesEntrees();
     const select = $("filtreStatut");
     const valeur = select.value;
 
-    const statuts = [...new Set(entrees.map(e => e.statut).filter(Boolean))].sort();
+    const statuts = [...new Set(toutes.map(e => e.statut).filter(Boolean))].sort();
 
     select.innerHTML = '<option value="">Tous statuts</option>';
 
@@ -657,12 +1203,11 @@ function remplirStatuts() {
 }
 
 function entreesFiltrees() {
-
+    const toutes = construireToutesEntrees();
     const texte = $("recherche").value.trim().toLowerCase();
     const statut = $("filtreStatut").value;
 
-    return entrees.filter(e => {
-
+    return toutes.filter(e => {
         if (filtreType !== "tous" && e.type !== filtreType) return false;
         if (statut && e.statut !== statut) return false;
 
@@ -670,6 +1215,8 @@ function entreesFiltrees() {
             const cible = (
                 e.titre + " " +
                 e.statut + " " +
+                libelleStatut(e.statut, e.type) + " " +
+                e.montant + " " +
                 e.details.map(([k, v]) => `${k} ${v}`).join(" ")
             ).toLowerCase();
 
@@ -680,16 +1227,16 @@ function entreesFiltrees() {
     });
 }
 
-
-/* AFFICHAGE */
-
 function actualiser() {
-
+    const toutes = construireToutesEntrees();
     const liste = entreesFiltrees();
+
+    const nbContrib = toutes.filter(e => e.type === "contribution").length;
+    const nbJum = toutes.filter(e => e.type === "jumelage").length;
 
     $("statTotal").textContent = liste.length;
     $("statMontant").textContent = formatF(liste.reduce((s, e) => s + e.montant, 0));
-    $("statJumelages").textContent = entrees.filter(e => e.type === "jumelage").length;
+    $("statJumelages").textContent = `${nbContrib} / ${nbJum}`;
     $("statAutres").textContent = formatF(monSolde);
 
     const zone = $("liste");
@@ -700,7 +1247,23 @@ function actualiser() {
         return;
     }
 
+    const frag = document.createDocumentFragment();
+
     liste.forEach(e => {
+        if (e.type === "contribution") {
+            frag.appendChild(construireCarteContributionAccueil(e.raw));
+            return;
+        }
+
+        if (e.type === "jumelage") {
+            frag.appendChild(construireCarteJumelage(e.raw));
+            return;
+        }
+
+        if (e.type === "retrait") {
+            frag.appendChild(construireCarteRetraitAccueil(e.raw));
+            return;
+        }
 
         const card = document.createElement("div");
         card.className = "card";
@@ -712,7 +1275,7 @@ function actualiser() {
         card.innerHTML = `
             <div class="card-top">
                 <span class="badge ${e.type}">${LIBELLES_TYPE[e.type]}</span>
-                ${e.statut ? `<span class="statut">${echapper(libelleStatut(e.statut))}</span>` : ""}
+                ${e.statut ? `<span class="statut">${echapper(libelleStatut(e.statut, e.type))}</span>` : ""}
             </div>
             <div class="titre">${echapper(e.titre)}</div>
             ${e.montant > 0 ? `<div class="montant">${formatF(e.montant)}</div>` : ""}
@@ -730,8 +1293,11 @@ function actualiser() {
             bouton.textContent = ouvert ? "Voir les détails" : "Masquer les détails";
         });
 
-        zone.appendChild(card);
+        frag.appendChild(card);
     });
+
+    zone.appendChild(frag);
+    actualiserComptesCycles();
 }
 
 
@@ -750,17 +1316,36 @@ $("recherche").addEventListener("input", actualiser);
 $("filtreStatut").addEventListener("change", actualiser);
 
 
-/* CONNEXION */
+/* CONNEXION & ÉCOUTE TEMPS RÉEL */
 
 onAuthStateChanged(auth, user => {
-
     if (!user) {
         window.location.replace("index.html");
         return;
     }
 
-    charger(user.uid);
+    chargerParrainage(user.uid);
 
+    onValue(ref(db, `${CHEMINS.contributions}/${user.uid}`), snap => {
+        demandesUtilisateur = snap.val() || {};
+        remplirStatuts();
+        actualiser();
+    });
+
+    onValue(ref(db, `${CHEMINS.jumelages}/${user.uid}`), snap => {
+        matchesUtilisateur = snap.val() || {};
+        remplirStatuts();
+        actualiser();
+    });
+
+    onValue(ref(db, `${CHEMINS.retraits}/${user.uid}`), snap => {
+        retraitsUtilisateur = snap.val() || {};
+        remplirStatuts();
+        actualiser();
+    });
+
+    if (cycleTimer) clearInterval(cycleTimer);
+    cycleTimer = setInterval(actualiserComptesCycles, 1000);
 });
 
 </script>
